@@ -31,13 +31,24 @@ export class MemoryRepository implements IBulkAsset {
       .deleteFrom('memory_asset')
       .using('asset')
       .whereRef('memory_asset.assetId', '=', 'asset.id')
-      .where('asset.visibility', '!=', AssetVisibility.Timeline)
+      .where('asset.visibility', 'not in', [AssetVisibility.Timeline, AssetVisibility.Locked])
       .execute();
 
     return this.db
       .deleteFrom('memory')
       .where('createdAt', '<', DateTime.now().minus({ days: 30 }).toJSDate())
       .where('isSaved', '=', false)
+      .where(({ not, exists, selectFrom }) =>
+        not(
+          exists(
+            selectFrom('memory_asset')
+              .innerJoin('asset', 'asset.id', 'memory_asset.assetId')
+              .select('asset.id')
+              .whereRef('memory_asset.memoriesId', '=', 'memory.id')
+              .where('asset.visibility', '=', AssetVisibility.Locked),
+          ),
+        ),
+      )
       .execute();
   }
 

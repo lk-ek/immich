@@ -161,6 +161,7 @@ class AssetAccess {
       .leftJoin('user', (join) => join.onRef('user.id', '=', 'albumUsers.userId').on('user.deletedAt', 'is', null))
       .crossJoin('target')
       .select(['asset.id', 'asset.livePhotoVideoId'])
+      .where('asset.visibility', '!=', AssetVisibility.Locked)
       .where((eb) =>
         eb.or([
           eb('asset.id', '=', sql<string>`any(target.ids)`),
@@ -267,6 +268,7 @@ class AssetAccess {
         (join) => join.onTrue(),
       )
       .select(['asset.id', 'asset.livePhotoVideoId'])
+      .where('asset.visibility', '!=', AssetVisibility.Locked)
       .where('asset.deletedAt', 'is', null)
       .where((eb) =>
         eb.or([

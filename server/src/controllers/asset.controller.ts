@@ -1,4 +1,17 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Put, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Header,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Patch,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
 import { ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 import { Endpoint, HistoryBuilder } from 'src/decorators.js';
 import { AssetResponseDto } from 'src/dtos/asset-response.dto.js';
@@ -29,6 +42,32 @@ import { UUIDParamDto } from 'src/validation.js';
 @Controller(RouteKey.Asset)
 export class AssetController {
   constructor(private service: AssetService) {}
+
+  @Get('private-albums')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiExcludeEndpoint()
+  @Authenticated({ permission: Permission.AssetRead })
+  @Endpoint({
+    summary: 'List private albums',
+    description: 'List locked items for the elevated owner.',
+    history: new HistoryBuilder().added('v4').beta('v4'),
+  })
+  privateAlbums(@Auth() auth: AuthDto) {
+    return this.service.privateAlbums(auth);
+  }
+
+  @Post('private-albums')
+  @ApiExcludeEndpoint()
+  @Authenticated({ permission: Permission.AssetUpdate })
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Endpoint({
+    summary: 'Edit private albums',
+    description: 'Edit private memberships for the elevated owner.',
+    history: new HistoryBuilder().added('v4').beta('v4'),
+  })
+  editPrivateAlbums(@Auth() auth: AuthDto, @Body() body: unknown) {
+    return this.service.editPrivateAlbums(auth, body);
+  }
 
   @Get('statistics')
   @Authenticated({ permission: Permission.AssetStatistics })

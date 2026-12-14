@@ -7,6 +7,8 @@ import { factory } from '#test/unit/factories.ts';
 import { test } from '#test/unit/fixtures.ts';
 import type { MockRouter } from '#test/unit/mocks/router.ts';
 import { AssetVisibility, type AssetResponseDto } from '@immich/sdk';
+import { authManager } from '#lib/managers/auth-manager.svelte.ts';
+import { isRedirect } from '@sveltejs/kit';
 import { Settings } from 'luxon';
 import { afterEach, beforeEach, describe, expect } from 'vitest';
 import { userEvent } from 'vitest/browser';
@@ -513,4 +515,19 @@ test('ratings filter sets appropriate filters', async ({ data, router, render, s
   expect(searchManager.filter.rating).toBeNull();
   await none.click();
   expect(searchManager.filter.rating).toBeUndefined();
+});
+
+test('preserves search filters through PIN verification', async ({ data }) => {
+  data.setAuthStatus({ pinCode: true, isElevated: false });
+  await authManager.load();
+  const filters = { query: 'Küste & Meer', includeLocked: true, isFavorite: true };
+  const url = Route.search(filters);
+  try {
+    await load({ url: new URL(url, location.origin) } as never);
+  } catch (error) {
+    if (!isRedirect(error)) throw error;
+    expect(error.location).toBe(Route.pinPrompt({ continue: url }));
+    return;
+  }
+  throw new Error('Expected a PIN prompt');
 });

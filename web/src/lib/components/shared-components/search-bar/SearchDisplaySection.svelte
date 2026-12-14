@@ -14,6 +14,13 @@
       <SearchButton checked active={filters.isFavorite} onclick={() => (filters.isFavorite = !filters.isFavorite)}>
         {$t('favorites')}
       </SearchButton>
+      <SearchButton
+        checked
+        active={!!filters.includeLocked}
+        onclick={() => (filters.includeLocked = !filters.includeLocked)}
+      >
+        {$t('locked_folder')}
+      </SearchButton>
       <SearchButton checked active={filters.isArchive} onclick={() => (filters.isArchive = !filters.isArchive)}>
         {$t('archive')}
       </SearchButton>

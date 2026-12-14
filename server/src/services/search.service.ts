@@ -77,7 +77,18 @@ export class SearchService extends BaseService {
     ];
   }
 
-  async searchMetadata(auth: AuthDto, dto: MetadataSearchDto): Promise<SearchResponseDto> {
+  async searchMetadata(auth: AuthDto, dto: MetadataSearchDto, includeLocked = false): Promise<SearchResponseDto> {
+    if (includeLocked) {
+      requireElevatedPermission(auth);
+      if (
+        auth.sharedLink ||
+        auth.apiKey ||
+        isNewShapeRequest(dto) ||
+        (dto.visibility !== AssetVisibility.Timeline && dto.visibility !== AssetVisibility.Archive)
+      ) {
+        throw new BadRequestException('Expected an authenticated timeline or archive search');
+      }
+    }
     if (isNewShapeRequest(dto)) {
       return this.searchMetadataV3(auth, dto);
     }
@@ -108,6 +119,7 @@ export class SearchService extends BaseService {
       { page, size },
       {
         ...dto,
+        ...(includeLocked ? { includeLocked: true } : {}),
         checksum,
         visibility: dto.visibility ?? (auth.session?.hasElevatedPermission ? undefined : 'not-locked'),
         userIds,
@@ -171,7 +183,18 @@ export class SearchService extends BaseService {
     return items.map((item) => mapAsset(item, { auth }));
   }
 
-  async searchSmart(auth: AuthDto, dto: SmartSearchDto): Promise<SearchResponseDto> {
+  async searchSmart(auth: AuthDto, dto: SmartSearchDto, includeLocked = false): Promise<SearchResponseDto> {
+    if (includeLocked) {
+      requireElevatedPermission(auth);
+      if (
+        auth.sharedLink ||
+        auth.apiKey ||
+        isNewShapeRequest(dto) ||
+        (dto.visibility !== AssetVisibility.Timeline && dto.visibility !== AssetVisibility.Archive)
+      ) {
+        throw new BadRequestException('Expected an authenticated timeline or archive search');
+      }
+    }
     if (isNewShapeRequest(dto)) {
       return this.searchSmartV3(auth, dto);
     }
@@ -193,6 +216,7 @@ export class SearchService extends BaseService {
       { page, size },
       {
         ...dto,
+        ...(includeLocked ? { includeLocked: true } : {}),
         userIds: await userIds,
         viewingUserId: auth.user.id,
         embedding,

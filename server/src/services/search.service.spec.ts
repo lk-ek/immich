@@ -26,6 +26,28 @@ describe(SearchService.name, () => {
     expect(sut).toBeDefined();
   });
 
+  it('requires PIN elevation for both inclusive searches before fetching data', async () => {
+    const auth = AuthFactory.from().session().build();
+    const dto = { size: 50, visibility: AssetVisibility.Timeline };
+    await expect(sut.searchMetadata(auth, dto, true)).rejects.toBeInstanceOf(UnauthorizedException);
+    await expect(sut.searchSmart(auth, { ...dto, query: 'test' }, true)).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(mocks.search.searchMetadata).not.toHaveBeenCalled();
+    expect(mocks.machineLearning.encodeText).not.toHaveBeenCalled();
+  });
+
+  it('keeps archive and locked filters separate unless explicitly combined', async () => {
+    const auth = AuthFactory.from().session({ hasElevatedPermission: true }).build();
+    mocks.search.searchMetadata.mockResolvedValue({ hasNextPage: false, items: [] });
+    const dto = { size: 50, visibility: AssetVisibility.Archive };
+    await sut.searchMetadata(auth, dto);
+    expect(mocks.search.searchMetadata.mock.calls[0][1].includeLocked).toBeFalsy();
+    await sut.searchMetadata(auth, dto, true);
+    expect(mocks.search.searchMetadata).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ ...dto, includeLocked: true, viewingUserId: auth.user.id }),
+    );
+  });
+
   describe('searchPerson', () => {
     it('should pass options to search', async () => {
       const auth = AuthFactory.create();
@@ -365,6 +387,19 @@ describe(SearchService.name, () => {
   });
 
   describe('searchSmart', () => {
+    it('retains the combined scope on subsequent pages', async () => {
+      const auth = AuthFactory.from().session({ hasElevatedPermission: true }).build();
+      await sut.searchSmart(auth, { query: 'test', page: 2, size: 50, visibility: AssetVisibility.Timeline }, true);
+      expect(mocks.search.searchSmart).toHaveBeenCalledWith(
+        { page: 2, size: 50 },
+        expect.objectContaining({
+          includeLocked: true,
+          viewingUserId: auth.user.id,
+          visibility: AssetVisibility.Timeline,
+        }),
+      );
+    });
+
     beforeEach(() => {
       mocks.search.searchSmart.mockResolvedValue({ hasNextPage: false, items: [] });
       mocks.machineLearning.encodeText.mockResolvedValue('[1, 2, 3]');

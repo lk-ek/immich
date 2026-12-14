@@ -461,7 +461,9 @@ export function searchAssetBuilderLegacy(kysely: Kysely<DB>, options: AssetSearc
     .$if(!!options.visibility, (qb) =>
       options.visibility === 'not-locked'
         ? qb.where('asset.visibility', '!=', AssetVisibility.Locked)
-        : qb.where('asset.visibility', '=', options.visibility!),
+        : options.includeLocked && options.viewingUserId
+          ? qb.where('asset.visibility', 'in', [options.visibility!, AssetVisibility.Locked])
+          : qb.where('asset.visibility', '=', options.visibility!),
     )
     .$if(!!options.viewingUserId, (qb) =>
       qb.where((eb) =>

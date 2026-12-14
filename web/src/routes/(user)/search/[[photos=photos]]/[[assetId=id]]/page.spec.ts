@@ -517,17 +517,19 @@ test('ratings filter sets appropriate filters', async ({ data, router, render, s
   expect(searchManager.filter.rating).toBeUndefined();
 });
 
-test('preserves search filters through PIN verification', async ({ data }) => {
-  data.setAuthStatus({ pinCode: true, isElevated: false });
-  await authManager.load();
-  const filters = { query: 'Küste & Meer', includeLocked: true, isFavorite: true };
-  const url = Route.search(filters);
-  try {
-    await load({ url: new URL(url, location.origin) } as never);
-  } catch (error) {
-    if (!isRedirect(error)) throw error;
-    expect(error.location).toBe(Route.pinPrompt({ continue: url }));
-    return;
-  }
-  throw new Error('Expected a PIN prompt');
-});
+for (const includeLocked of [true, 'only'] as const) {
+  test(`preserves search filters through PIN verification: ${includeLocked}`, async ({ data }) => {
+    data.setAuthStatus({ pinCode: true, isElevated: false });
+    await authManager.load();
+    const filters = { query: 'Küste & Meer', includeLocked, isFavorite: true };
+    const url = Route.search(filters);
+    try {
+      await load({ url: new URL(url, location.origin) } as never);
+    } catch (error) {
+      if (!isRedirect(error)) throw error;
+      expect(error.location).toBe(Route.pinPrompt({ continue: url }));
+      return;
+    }
+    throw new Error('Expected a PIN prompt');
+  });
+}

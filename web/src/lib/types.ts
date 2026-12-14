@@ -50,7 +50,7 @@ type SearchDateFilter = {
 };
 
 type SearchDisplayFilters = {
-  includeLocked?: boolean;
+  includeLocked?: boolean | 'only';
   isNotInAlbum: boolean;
   isArchive: boolean;
   isFavorite: boolean;

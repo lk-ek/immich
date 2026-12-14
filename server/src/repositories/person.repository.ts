@@ -582,6 +582,7 @@ export class PersonRepository {
         ? join.on('asset_face.id', '=', alternate).onRef('asset_face.personGroupId', '=', 'person.personGroupId')
         : join.onRef('asset_face.id', '=', 'person.faceAssetId'))
       .innerJoin('asset', 'asset_face.assetId', 'asset.id')
+      .where('asset.deletedAt', 'is', null)
       .$if(!!alternate, (qb) => qb.where('asset.ownerId', '=', ownerId)
         .where('asset.visibility', '=', AssetVisibility.Timeline).where('asset.deletedAt', 'is', null)
         .where('asset_face.isVisible', '=', true))
@@ -977,11 +978,12 @@ export class PersonRepository {
   }
 
   @GenerateSql({ params: [DummyValue.UUID] })
-  alternateFace(ownerId: string, group: string, embedding?: string) {
+  alternateFace(ownerId: string, group: string, embedding?: string, excluded: string[] = []) {
     return this.db.selectFrom('asset_face as f')
       .innerJoin('asset as a', 'a.id', 'f.assetId')
       .leftJoin('smart_search as s', 's.assetId', 'a.id')
       .select('f.id')
+      .$if(excluded.length > 0, (qb) => qb.where('f.id', 'not in', excluded))
       .where('f.personGroupId', '=', group).where('a.ownerId', '=', ownerId)
       .where('f.deletedAt', 'is', null).where('f.isVisible', '=', true)
       .where('a.visibility', '=', AssetVisibility.Timeline).where('a.deletedAt', 'is', null)

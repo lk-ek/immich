@@ -43,16 +43,17 @@
     preload = true,
   }: Props = $props();
 
-  let loaded = $state(false);
-  let errored = $state(false);
+  let status = $state<{ url: string; failed: boolean }>();
+  const loaded = $derived(status?.url === url && !status.failed);
+  const errored = $derived(status?.url === url && status.failed);
 
   const setLoaded = () => {
-    loaded = true;
+    status = { url, failed: false };
     onComplete?.(false);
   };
 
   const setErrored = () => {
-    errored = true;
+    status = { url, failed: true };
     onComplete?.(true);
   };
 

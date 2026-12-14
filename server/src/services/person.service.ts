@@ -234,22 +234,45 @@ export class PersonService extends BaseService {
 
   private async alternateThumbnail(owner: string, group: string) {
     const { machineLearning } = await this.getConfig({ withCache: true });
-    let candidate;
+    let embedding: string | undefined;
     if (isSmartSearchEnabled(machineLearning)) {
       const model = machineLearning.clip.modelName;
       try {
         if (this.beauty?.model !== model) {
           this.beauty = { model, vector: this.machineLearningRepository.encodeText('Beautiful', { modelName: model, language: 'en' }) };
         }
-        candidate = await this.personRepository.alternateFace(owner, group, await this.beauty.vector);
+        embedding = await this.beauty.vector;
       } catch {
         this.beauty = undefined;
       }
     }
-    candidate ??= await this.personRepository.alternateFace(owner, group);
-    if (!candidate) return;
-    const path = await BaseService.create(MediaService, this).renderPersonFace(owner, group, candidate.id);
-    if (path && await this.personRepository.getDataForThumbnailGenerationJob({ownerId: owner, personGroupId: group}, candidate.id)) return path;
+
+    const excluded: string[] = [];
+    while (excluded.length < 3) {
+      let candidate;
+      try {
+        candidate = await this.personRepository.alternateFace(owner, group, embedding, excluded);
+      } catch (error) {
+        if (!embedding) {
+          throw error;
+        }
+        embedding = undefined;
+        continue;
+      }
+      if (!candidate) {
+        return;
+      }
+      excluded.push(candidate.id);
+      try {
+        const path = await BaseService.create(MediaService, this).renderPersonFace(owner, group, candidate.id);
+        const key = { ownerId: owner, personGroupId: group };
+        if (path && await this.personRepository.getDataForThumbnailGenerationJob(key, candidate.id)) {
+          return path;
+        }
+      } catch {
+        this.logger.warn(`Could not render alternative face for person ${group}`);
+      }
+    }
   }
 
   async getThumbnail(auth: AuthDto, personGroupId: string, requested = false): Promise<ImmichFileResponse> {
@@ -261,8 +284,28 @@ export class PersonService extends BaseService {
     const key = { ownerId: auth.user.id, personGroupId };
     const elevated = requested && auth.session?.hasElevatedPermission && !auth.apiKey && !auth.sharedLink;
     const personGroup = elevated ? await this.personRepository.getForThumbnail(key, true) : await this.personRepository.getForThumbnail(key);
-    const thumbnailPath = personGroup?.thumbnailPath || (personGroup?.restricted
-      ? await this.alternateThumbnail(auth.user.id, personGroupId) : personGroup?.sharedThumbnailPath);
+    if (!personGroup) {
+      throw new NotFoundException();
+    }
+
+    let thumbnailPath: string | null | undefined = personGroup.thumbnailPath || (personGroup.restricted ? null : personGroup.sharedThumbnailPath);
+    if (!thumbnailPath || !(await this.storageRepository.checkFileExists(thumbnailPath))) {
+      thumbnailPath = undefined;
+      if (!personGroup.restricted || elevated) {
+        const source = await this.personRepository.getDataForThumbnailGenerationJob(key);
+        if (source) {
+          try {
+            const path = await BaseService.create(MediaService, this).renderPersonFace(key.ownerId, personGroupId);
+            if (path && (await this.personRepository.getForThumbnail(key, !!elevated))?.thumbnailPath === path) {
+              thumbnailPath = path;
+            }
+          } catch {
+            this.logger.warn(`Could not restore preferred thumbnail for person ${personGroupId}`);
+          }
+        }
+      }
+      thumbnailPath ??= await this.alternateThumbnail(key.ownerId, personGroupId);
+    }
     if (!thumbnailPath) {
       throw new NotFoundException();
     }

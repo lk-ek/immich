@@ -179,6 +179,25 @@ describe(PersonService.name, () => {
   });
 
   describe('getThumbnail', () => {
+    beforeEach(() => {
+      mocks.storage.checkFileExists.mockResolvedValue(true);
+    });
+
+    it('tries visible faces when the preferred file is missing', async () => {
+      const auth = AuthFactory.create();
+      const person = PersonFactory.create();
+      const key = { ownerId: auth.user.id, personGroupId: person.personGroupId };
+      mocks.access.person.checkAccess.mockResolvedValue(new Set([key]));
+      mocks.person.getForThumbnail.mockResolvedValue({
+        thumbnailPath: 'missing.jpg', restricted: false, sharedThumbnailPath: null,
+      });
+      mocks.storage.checkFileExists.mockResolvedValue(false);
+      mocks.person.getDataForThumbnailGenerationJob.mockResolvedValue(undefined);
+      mocks.person.alternateFace.mockResolvedValue(undefined);
+      await expect(sut.getThumbnail(auth, key.personGroupId)).rejects.toBeInstanceOf(NotFoundException);
+      expect(mocks.person.alternateFace).toHaveBeenCalled();
+    });
+
     it('should require person.read permission', async () => {
       const auth = AuthFactory.create();
       const person = PersonFactory.create();

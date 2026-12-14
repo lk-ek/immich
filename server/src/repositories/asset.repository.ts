@@ -688,10 +688,28 @@ export class AssetRepository {
   }
 
   async update(asset: Updateable<AssetTable> & { id: string }) {
+    return this.writeAsset(this.db, asset);
+  }
+
+  async updateElevated(owner: string, asset: Updateable<AssetTable> & { id: string }) {
+    return this.db.transaction().execute(async (trx) => {
+      await sql`SELECT set_config('immich_private.unlock_owner',${owner},true)`.execute(trx);
+      return this.writeAsset(trx, asset);
+    });
+  }
+
+  async updateAllElevated(owner: string, ids: string[], options: Updateable<AssetTable>) {
+    return this.db.transaction().execute(async (trx) => {
+      await sql`SELECT set_config('immich_private.unlock_owner',${owner},true)`.execute(trx);
+      await trx.updateTable('asset').set(options).where('ownerId', '=', owner).where('id', '=', anyUuid(ids)).execute();
+    });
+  }
+
+  private async writeAsset(db: Kysely<DB>, asset: Updateable<AssetTable> & { id: string }) {
     const value = omitBy(asset, isUndefined);
     delete value.id;
     if (!isEmpty(value)) {
-      return this.db
+      return db
         .with('asset', (qb) => qb.updateTable('asset').set(asset).where('id', '=', asUuid(asset.id)).returningAll())
         .selectFrom('asset')
         .selectAll('asset')
@@ -754,6 +772,15 @@ export class AssetRepository {
       .where('ownerId', '=', asUuid(ownerId))
       .$call((qb) => (libraryId ? qb.where('libraryId', '=', asUuid(libraryId)) : qb.where('libraryId', 'is', null)))
       .where('type', '=', type)
+      .where('asset.visibility', '!=', AssetVisibility.Locked)
+      .where(({ exists, selectFrom }) =>
+        exists(
+          selectFrom('asset as sourceAsset')
+            .select('sourceAsset.id')
+            .where('sourceAsset.id', '=', otherAssetId)
+            .where('sourceAsset.visibility', '!=', AssetVisibility.Locked),
+        ),
+      )
       .where('asset_exif.livePhotoCID', '=', livePhotoCID)
       .limit(1)
       .executeTakeFirst();

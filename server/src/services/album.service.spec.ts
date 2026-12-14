@@ -862,6 +862,46 @@ describe(AlbumService.name, () => {
   });
 
   describe('addAssets', () => {
+    it('acknowledges private reimports without making them album covers or adding unknown memberships', async () => {
+      const owner = UserFactory.create();
+      const auth = AuthFactory.from(owner).apiKey().build();
+      const album = AlbumFactory.from().owner(owner).build();
+      const [saved, unknown, visible] = [newUuid(), newUuid(), newUuid()];
+      mocks.access.album.checkOwnerAccess.mockResolvedValue(new Set([album.id]));
+      mocks.access.asset.checkOwnerAccess.mockResolvedValue(new Set([visible]));
+      mocks.access.asset.checkAlbumAccess.mockResolvedValue(new Set());
+      mocks.access.asset.checkPartnerAccess.mockResolvedValue(new Set());
+      mocks.album.getById.mockResolvedValue(getForAlbum(album));
+      mocks.album.getAssetIds.mockResolvedValue(new Set());
+      mocks.album.savedMemberships.mockResolvedValue(new Set([saved]));
+      await expect(sut.addAssets(auth, album.id, { ids: [saved, unknown, visible] })).resolves.toEqual([
+        { id: saved, success: true },
+        { id: unknown, success: false, error: BulkIdErrorReason.NO_PERMISSION },
+        { id: visible, success: true },
+      ]);
+      expect(mocks.album.addAssetIds).toHaveBeenCalledWith(album.id, [visible]);
+      expect(mocks.album.update).toHaveBeenCalledWith(
+        album.id,
+        expect.objectContaining({ albumThumbnailAssetId: visible }),
+        owner.id,
+      );
+    });
+
+    it('acknowledges an exact multi-album retry without publishing anything', async () => {
+      const auth = AuthFactory.from().apiKey().build();
+      const albumIds = [newUuid(), newUuid()];
+      const assetIds = [newUuid()];
+      mocks.access.album.checkOwnerAccess.mockResolvedValue(new Set(albumIds));
+      mocks.access.asset.checkOwnerAccess.mockResolvedValue(new Set());
+      mocks.access.asset.checkAlbumAccess.mockResolvedValue(new Set());
+      mocks.access.asset.checkPartnerAccess.mockResolvedValue(new Set());
+      mocks.album.savedMemberships.mockResolvedValue(new Set(assetIds));
+      await expect(sut.addAssetsToAlbums(auth, { albumIds, assetIds })).resolves.toEqual({ success: true });
+      expect(mocks.album.addAssetIdsToAlbums).not.toHaveBeenCalled();
+      expect(mocks.album.update).not.toHaveBeenCalled();
+      expect(mocks.event.emit).not.toHaveBeenCalled();
+    });
+
     it('should allow the owner to add assets', async () => {
       const owner = UserFactory.create({ isAdmin: true });
       const album = AlbumFactory.from().owner(owner).build();

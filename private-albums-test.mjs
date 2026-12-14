@@ -1,8 +1,10 @@
-import {PGlite} from '@electric-sql/pglite';
+import { PGlite } from '@electric-sql/pglite';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
-const db=new PGlite();
-const [_,up,__,down]=fs.readFileSync('server/src/schema/migrations/1797300000000-PrivateAlbums.ts','utf8').split('`');
+const db = new PGlite();
+const [_, up, __, down] = fs
+  .readFileSync('server/src/schema/migrations/1797300000000-PrivateAlbums.ts', 'utf8')
+  .split('`');
 await db.exec(`CREATE TYPE asset_visibility_enum AS ENUM ('timeline','archive','locked','hidden');
 CREATE TABLE asset(id uuid primary key, "ownerId" uuid,visibility asset_visibility_enum);
 CREATE TABLE album(id uuid primary key,"albumThumbnailAssetId" uuid,"deletedAt" timestamp);
@@ -16,29 +18,72 @@ INSERT INTO album_user SELECT album.id,asset."ownerId",'owner' FROM album,asset;
 INSERT INTO album_asset SELECT asset.id,album.id FROM album,asset;
 INSERT INTO shared_link_asset SELECT id FROM asset;`);
 await db.exec('ALTER TABLE asset ADD COLUMN "livePhotoVideoId" uuid');
-for(const t of ['asset_exif','asset_edit','asset_ocr','asset_metadata','memory_asset']) await db.exec('CREATE TABLE '+t+' ("assetId" uuid,"updatedAt" timestamp)');
+for (const t of ['asset_exif', 'asset_edit', 'asset_ocr', 'asset_metadata', 'memory_asset'])
+  await db.exec('CREATE TABLE ' + t + ' ("assetId" uuid,"updatedAt" timestamp)');
 await db.exec(up);
+const [, upgrade, , rollback] = fs
+  .readFileSync('server/src/schema/migrations/1797300000001-PrivateAlbumSync.ts', 'utf8')
+  .split('`');
+await db.exec(
+  'ALTER TABLE asset ADD COLUMN "stackId" uuid, ADD COLUMN "updatedAt" timestamp; CREATE TABLE album_asset_audit ("assetId" uuid, "albumId" uuid)',
+);
+await db.exec(upgrade);
 await db.exec("update asset set visibility='locked'");
-const count=async t=>(await db.query('select * from '+t)).rows.length;
-assert.equal(await count('album_asset'),0);
-assert.equal(await count('shared_link_asset'),0);
-await db.exec('ALTER TABLE asset ADD COLUMN "originalFileName" text, ADD COLUMN "deletedAt" timestamp, ADD COLUMN "fileCreatedAt" timestamp; ALTER TABLE album ADD COLUMN "albumName" text;');
+const count = async (t) => (await db.query('select * from ' + t)).rows.length;
+assert.equal(await count('album_asset'), 0);
+assert.equal(await count('shared_link_asset'), 0);
+await db.exec(
+  'ALTER TABLE asset ADD COLUMN "originalFileName" text, ADD COLUMN "deletedAt" timestamp, ADD COLUMN "fileCreatedAt" timestamp; ALTER TABLE album ADD COLUMN "albumName" text;',
+);
 await db.exec("INSERT INTO immich_private_collection SELECT id,'Test/A' FROM asset");
-const read=fs.readFileSync('server/src/repositories/asset.repository.ts','utf8').split('async privateAlbums')[1].split('`')[1].replace('${owner}','$1');
-const owner=(await db.query('select "ownerId" from asset')).rows[0].ownerId;
-assert.deepEqual((await db.query(read,[owner])).rows[0].paths,['Test/A']);
-assert.equal((await db.query(read,['00000000-0000-0000-0000-000000000000'])).rows.length,0);
-assert.equal(await count('immich_private_membership'),1);
+const read = fs
+  .readFileSync('server/src/repositories/asset.repository.ts', 'utf8')
+  .split('async privateAlbums')[1]
+  .split('`')[1]
+  .replace('${owner}', '$1');
+const owner = (await db.query('select "ownerId" from asset')).rows[0].ownerId;
+assert.deepEqual((await db.query(read, [owner])).rows[0].paths, ['Test/A']);
+assert.equal((await db.query(read, ['00000000-0000-0000-0000-000000000000'])).rows.length, 0);
+assert.equal(await count('immich_private_membership'), 1);
 await assert.rejects(db.exec('INSERT INTO album_asset SELECT asset.id,album.id FROM album,asset'));
 await assert.rejects(db.exec(down));
-await db.exec("update asset set visibility='timeline'");
-assert.equal(await count('album_asset'),1);
-assert.equal((await db.query('select visibility from asset')).rows[0].visibility,'archive');
-await db.exec("insert into asset select gen_random_uuid(), \"ownerId\", 'hidden',null,null,null,null from asset; update asset set \"livePhotoVideoId\"=(select id from asset where visibility='hidden') where visibility='archive'; update asset set visibility='locked' where visibility='archive'");
-assert.equal(await count("asset where visibility='locked'"),2);
-await db.exec("update asset set visibility='timeline' where \"livePhotoVideoId\" is not null");
-assert.equal(await count("asset where visibility='hidden'"),1);
-assert.equal(await count('immich_private_collection'),0);
+const [asset] = (await db.query('select id from asset')).rows;
+const [album] = (await db.query('select id from album')).rows;
+const saved = fs
+  .readFileSync('server/src/repositories/album.repository.ts', 'utf8')
+  .split('async savedMemberships')[1]
+  .split('`')[1]
+  .replace('${owner}', '$1')
+  .replace('${albums}', '$2')
+  .replace('${ids}', '$3')
+  .replace('${albums.length}', '$4');
+const unknown = '00000000-0000-0000-0000-000000000000';
+assert.equal((await db.query(saved, [owner, [album.id], [asset.id], 1])).rows.length, 1);
+assert.equal((await db.query(saved, [unknown, [album.id], [asset.id], 1])).rows.length, 0);
+assert.equal((await db.query(saved, [owner, [album.id, unknown], [asset.id], 2])).rows.length, 0);
+await assert.rejects(db.exec('UPDATE album SET "albumThumbnailAssetId"=(SELECT id FROM asset)'));
+await assert.rejects(db.exec("update asset set visibility='timeline'"));
+await db.exec('begin');
+await db.query("SELECT set_config('immich_private.unlock_owner',$1,true)", [owner]);
+await db.exec("update asset set visibility='timeline';commit");
+assert.equal((await db.query(read, [owner])).rows.length, 0);
+assert.equal(await count('immich_private_collection'), 1);
+assert.equal(await count('album_asset'), 1);
+assert.equal((await db.query('select visibility from asset')).rows[0].visibility, 'archive');
+await db.exec(
+  "insert into asset select gen_random_uuid(), \"ownerId\", 'hidden',null,null,null,null,null,null from asset; update asset set \"livePhotoVideoId\"=(select id from asset where visibility='hidden') where visibility='archive'; update asset set visibility='locked' where visibility='archive'",
+);
+assert.equal(await count("asset where visibility='locked'"), 2);
+assert.deepEqual((await db.query(read, [owner])).rows[0].paths, ['Test/A']);
+await assert.rejects(db.exec("update asset set visibility='archive'"));
+await db.exec('begin');
+await db.query("SELECT set_config('immich_private.unlock_owner',$1,true)", [owner]);
+await db.exec('update asset set visibility=\'timeline\' where "livePhotoVideoId" is not null');
+assert.equal(await count("asset where visibility='hidden'"), 1);
+await db.exec('commit');
+assert.equal(await count('immich_private_collection'), 1);
+await db.exec('DELETE FROM immich_private_collection');
+await db.exec(rollback);
 await db.exec(down);
 await db.close();
 console.log('OK');

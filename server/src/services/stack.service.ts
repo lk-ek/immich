@@ -23,6 +23,9 @@ export class StackService extends BaseService {
     await this.requireAccess({ auth, permission: Permission.AssetUpdate, ids: dto.assetIds });
 
     const stack = await this.stackRepository.create({ ownerId: auth.user.id }, dto.assetIds);
+    if (!stack) {
+      throw new BadRequestException('Stack contains unavailable assets');
+    }
     this.resourceRepository.send({ userIds: [auth.user.id], changed: [Resource.stacks()] });
 
     await this.eventRepository.emit('StackCreate', { stackId: stack.id, userId: auth.user.id });

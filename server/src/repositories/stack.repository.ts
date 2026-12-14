@@ -4,6 +4,7 @@ import { jsonArrayFrom } from 'kysely/helpers/postgres';
 import { InjectKysely } from 'nestjs-kysely';
 import { columns } from 'src/database.js';
 import { DummyValue, GenerateSql } from 'src/decorators.js';
+import { AssetVisibility } from 'src/enum.js';
 import { DB } from 'src/schema/index.js';
 import { StackTable } from 'src/schema/tables/stack.table.js';
 import { asUuid, withDefaultVisibility } from 'src/utils/database.js';
@@ -57,6 +58,16 @@ export class StackRepository {
       .selectAll('stack')
       .select(withAssets)
       .where('stack.ownerId', '=', query.ownerId)
+      .where(({ not, exists, selectFrom }) =>
+        not(
+          exists(
+            selectFrom('asset')
+              .select('asset.id')
+              .whereRef('asset.stackId', '=', 'stack.id')
+              .where('asset.visibility', '=', AssetVisibility.Locked),
+          ),
+        ),
+      )
       .$if(!!query.primaryAssetId, (eb) => eb.where('stack.primaryAssetId', '=', query.primaryAssetId!))
       .execute();
   }
@@ -88,6 +99,28 @@ export class StackRepository {
             uniqueIds.add(asset.id);
           }
         }
+      }
+
+      const members = await tx
+        .selectFrom('asset')
+        .select(['id', 'visibility'])
+        .where('ownerId', '=', entity.ownerId)
+        .where('id', 'in', [...uniqueIds])
+        .orderBy('id')
+        .forUpdate()
+        .execute();
+      if (members.length !== uniqueIds.size || members.some((member) => member.visibility === AssetVisibility.Locked)) {
+        return;
+      }
+
+      const protectedSibling = await tx
+        .selectFrom('asset as sibling')
+        .select('sibling.id')
+        .where('sibling.visibility', '=', AssetVisibility.Locked)
+        .where('sibling.stackId', 'in', (eb) => eb.selectFrom('asset').select('stackId').where('id', 'in', assetIds))
+        .executeTakeFirst();
+      if (protectedSibling) {
+        return;
       }
 
       if (stacks.length > 0) {

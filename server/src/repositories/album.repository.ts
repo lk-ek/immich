@@ -51,6 +51,20 @@ const isAlbumOwned = (ownerId: string) => (eb: ExpressionBuilder<DB, 'album'>) =
 export class AlbumRepository {
   constructor(@InjectKysely() private db: Kysely<DB>) {}
 
+  async savedMemberships(owner: string, albums: string[], ids: string[]) {
+    const { rows } = await sql<{ asset: string }>`
+      SELECT m.asset FROM immich_private_membership m
+      JOIN asset a ON a.id=m.asset
+      JOIN album b ON b.id=m.album
+      JOIN album_user u ON u."albumId"=m.album AND u."userId"=a."ownerId"
+      WHERE a."ownerId"=${owner} AND a.visibility='locked' AND a."deletedAt" IS NULL
+        AND b."deletedAt" IS NULL AND u.role IN ('owner','editor')
+        AND m.album=ANY(${albums}::uuid[]) AND m.asset=ANY(${ids}::uuid[])
+      GROUP BY m.asset HAVING count(*)=${albums.length}
+    `.execute(this.db);
+    return new Set(rows.map(({ asset }) => asset));
+  }
+
   @GenerateSql({ params: [DummyValue.UUID, DummyValue.UUID] })
   getById(id: string, authUserId?: string) {
     return this.db

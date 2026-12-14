@@ -144,7 +144,10 @@ export class AssetService extends BaseService {
 
     const wroteMetadata = await this.updateExif({ id, description, dateTimeOriginal, latitude, longitude, rating });
 
-    const asset = await this.assetRepository.update({ id, ...rest });
+    const asset =
+      rest.visibility !== undefined && auth.session?.hasElevatedPermission && !auth.apiKey && !auth.sharedLink
+        ? await this.assetRepository.updateElevated(auth.user.id, { id, ...rest })
+        : await this.assetRepository.update({ id, ...rest });
 
     if (previousMotion && asset) {
       await onAfterUnlink(repos, {
@@ -228,7 +231,11 @@ export class AssetService extends BaseService {
     }
 
     if (Object.keys(assetDto).length > 0) {
-      await this.assetRepository.updateAll(ids, assetDto);
+      if (visibility !== undefined && auth.session?.hasElevatedPermission && !auth.apiKey && !auth.sharedLink) {
+        await this.assetRepository.updateAllElevated(auth.user.id, ids, assetDto);
+      } else {
+        await this.assetRepository.updateAll(ids, assetDto);
+      }
     }
 
     if (shouldWriteSidecar || Object.keys(assetDto).length > 0) {

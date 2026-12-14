@@ -410,6 +410,16 @@ class StackAccess {
       .select('stack.id')
       .where('stack.id', 'in', [...stackIds])
       .where('stack.ownerId', '=', userId)
+      .where(({ not, exists, selectFrom }) =>
+        not(
+          exists(
+            selectFrom('asset')
+              .select('asset.id')
+              .whereRef('asset.stackId', '=', 'stack.id')
+              .where('asset.visibility', '=', AssetVisibility.Locked),
+          ),
+        ),
+      )
       .execute()
       .then((stacks) => new Set(stacks.map((stack) => stack.id)));
   }

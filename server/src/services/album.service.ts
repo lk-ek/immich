@@ -220,6 +220,13 @@ export class AlbumService extends BaseService {
       await this.eventRepository.emit('AlbumUpdate', { id, userIds, recipientIds });
     }
 
+    if (auth.apiKey && !auth.sharedLink) {
+      const denied = results.filter((result) => result.error === BulkIdErrorReason.NO_PERMISSION).map(({ id }) => id);
+      if (denied.length > 0) {
+        const saved = await this.albumRepository.savedMemberships(auth.user.id, [id], denied);
+        return results.map((result) => (saved.has(result.id) ? { id: result.id, success: true } : result));
+      }
+    }
     return results;
   }
 
@@ -240,6 +247,19 @@ export class AlbumService extends BaseService {
     }
 
     const allowedAssetIds = await this.checkAccess({ auth, permission: Permission.AssetShare, ids: dto.assetIds });
+    const denied = [...new Set(dto.assetIds)].filter((id) => !allowedAssetIds.has(id));
+    const replay =
+      auth.apiKey &&
+      !auth.sharedLink &&
+      denied.length > 0 &&
+      allowedAlbumIds.size === new Set(dto.albumIds).size &&
+      (await this.albumRepository.savedMemberships(auth.user.id, [...allowedAlbumIds], denied)).size === denied.length;
+    if (auth.apiKey && denied.length > 0 && !replay) {
+      return { success: false, error: BulkIdErrorReason.NO_PERMISSION };
+    }
+    if (replay && allowedAssetIds.size === 0) {
+      return { success: true };
+    }
     if (allowedAssetIds.size === 0) {
       results.error = BulkIdErrorReason.NO_PERMISSION;
       return results;
@@ -280,7 +300,7 @@ export class AlbumService extends BaseService {
       await this.eventRepository.emit('AlbumUpdate', event);
     }
 
-    return results;
+    return replay ? { success: true } : results;
   }
 
   async removeAssets(auth: AuthDto, id: string, dto: BulkIdsDto): Promise<BulkIdResponseDto[]> {

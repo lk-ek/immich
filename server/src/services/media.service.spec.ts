@@ -1989,6 +1989,33 @@ describe(MediaService.name, () => {
       );
     });
 
+    it('shifts a rounded edge crop inside the bitmap', async () => {
+      mocks.person.getDataForThumbnailGenerationJob.mockResolvedValue({
+        ...personThumbnailStub.newThumbnailEnd, x1: 499, y1: 499, x2: 500, y2: 500,
+      });
+      const bitmap = stubBitmap({ width: 100, height: 100 });
+      mocks.media.decodeImage.mockResolvedValue(bitmap);
+      await sut.handleGeneratePersonThumbnail({ ownerId: 'owner-1', personGroupId: 'group-1' });
+      expect(mocks.media.generateThumbnail).toHaveBeenCalledWith(
+        bitmap,
+        expect.objectContaining({
+          edits: [{ action: AssetEditAction.Crop, parameters: { x: 98, y: 98, width: 2, height: 2 } }],
+        }),
+        expect.any(String),
+      );
+    });
+
+    it('skips faces entirely outside the bitmap without publishing a crop', async () => {
+      mocks.person.getDataForThumbnailGenerationJob.mockResolvedValue({
+        ...personThumbnailStub.newThumbnailEnd, x1: 501, x2: 510,
+      });
+      mocks.media.decodeImage.mockResolvedValue(stubBitmap({ width: 100, height: 100 }));
+      await expect(sut.handleGeneratePersonThumbnail({ ownerId: 'owner-1', personGroupId: 'group-1' }))
+        .resolves.toBe(JobStatus.Skipped);
+      expect(mocks.media.generateThumbnail).not.toHaveBeenCalled();
+      expect(mocks.person.publishThumbnail).not.toHaveBeenCalled();
+    });
+
     it('should handle negative coordinates', async () => {
       const person = PersonFactory.create();
 

@@ -67,6 +67,8 @@ const EMBEDDED_IMAGE_FORMATS: Record<string, RawExtractedFormat> = {
 //Raw sensor data
 const RAW_PHOTOMETRIC_INTERPRETATIONS: ReadonlySet<number | undefined> = new Set([32_803, 34_892]);
 
+class InvalidFaceCrop extends Error {}
+
 @Injectable()
 export class MediaService extends BaseService {
   videoInterfaces: VideoInterfaces = { dri: [], mali: false };
@@ -445,7 +447,10 @@ export class MediaService extends BaseService {
         if (path && await this.personRepository.getDataForThumbnailGenerationJob(key, candidate.id)) {
           return path;
         }
-      } catch {
+      } catch (error) {
+        if (error instanceof InvalidFaceCrop) {
+          continue;
+        }
         this.logger.warn(`Could not render alternative face for person ${group}`);
       }
     }
@@ -460,8 +465,16 @@ export class MediaService extends BaseService {
       const repaired = await this.alternateThumbnail(ownerId, personGroupId, true);
       return repaired ? JobStatus.Success : JobStatus.Skipped;
     }
-    const result = await this.renderPersonFace(ownerId, personGroupId);
-    return result ? JobStatus.Success : JobStatus.Failed;
+    try {
+      const result = await this.renderPersonFace(ownerId, personGroupId);
+      return result ? JobStatus.Success : JobStatus.Failed;
+    } catch (error) {
+      if (!(error instanceof InvalidFaceCrop)) {
+        throw error;
+      }
+      this.logger.warn(`Skipped invalid preferred face crop for person ${personGroupId}`);
+      return JobStatus.Skipped;
+    }
   }
 
   async renderPersonFace(ownerId: string, personGroupId: string, alternate?: string): Promise<string | undefined> {
@@ -540,11 +553,20 @@ export class MediaService extends BaseService {
     dims: { old: ImageDimensions; new: ImageDimensions },
     { x1, y1, x2, y2 }: BoundingBox,
   ): CropParameters {
+    const dimensions = [dims.old.width, dims.old.height, dims.new.width, dims.new.height];
+    if (!dimensions.every((n) => Number.isSafeInteger(n) && n > 0) || ![x1, y1, x2, y2].every(Number.isFinite)) {
+      throw new InvalidFaceCrop();
+    }
+
     // face bounding boxes can spill outside the image dimensions
     const clampedX1 = clamp(x1, 0, dims.old.width);
     const clampedY1 = clamp(y1, 0, dims.old.height);
     const clampedX2 = clamp(x2, 0, dims.old.width);
     const clampedY2 = clamp(y2, 0, dims.old.height);
+
+    if (clampedX2 <= clampedX1 || clampedY2 <= clampedY1) {
+      throw new InvalidFaceCrop();
+    }
 
     const widthScale = dims.new.width / dims.old.width;
     const heightScale = dims.new.height / dims.old.height;
@@ -565,6 +587,16 @@ export class MediaService extends BaseService {
       Math.min(dims.new.width - 1, middleX + targetHalfSize) - middleX,
       Math.min(dims.new.height - 1, middleY + targetHalfSize) - middleY,
     );
+
+    if (newHalfSize <= 0) {
+      const size = Math.min(dims.new.width, dims.new.height, Math.max(2, targetHalfSize * 2));
+      return {
+        x: clamp(middleX - Math.floor(size / 2), 0, dims.new.width - size),
+        y: clamp(middleY - Math.floor(size / 2), 0, dims.new.height - size),
+        width: size,
+        height: size,
+      };
+    }
 
     return {
       x: middleX - newHalfSize,

@@ -991,6 +991,9 @@ export class PersonRepository {
       .leftJoin('smart_search as s', 's.assetId', 'a.id')
       .select('f.id')
       .$if(excluded.length > 0, (qb) => qb.where('f.id', 'not in', excluded))
+      .where(sql<SqlBool>`f."imageWidth" > 0 and f."imageHeight" > 0
+        and greatest(0, f."boundingBoxX1") < least(f."imageWidth", f."boundingBoxX2")
+        and greatest(0, f."boundingBoxY1") < least(f."imageHeight", f."boundingBoxY2")`)
       .where('f.personGroupId', '=', group).where('a.ownerId', '=', ownerId)
       .where('f.deletedAt', 'is', null).where('f.isVisible', '=', true)
       .where('a.visibility', '=', AssetVisibility.Timeline).where('a.deletedAt', 'is', null)

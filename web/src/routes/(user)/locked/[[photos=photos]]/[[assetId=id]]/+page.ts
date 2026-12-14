@@ -9,7 +9,7 @@ import type { PageLoad } from './$types';
 export const load = (async ({ url }) => {
   await authenticate(url);
 
-  const { isElevated, pinCode } = await queryClient.query(getAuthStatusQuery());
+  const { isElevated, pinCode, pinExpiresAt } = await queryClient.query(getAuthStatusQuery());
   if (!isElevated || !pinCode) {
     redirect(307, Route.pinPrompt({ continue: url.pathname + url.search }));
   }
@@ -17,6 +17,7 @@ export const load = (async ({ url }) => {
   const $t = await getFormatter();
 
   return {
+    pinExpiresAt,
     meta: {
       title: $t('locked_folder'),
     },

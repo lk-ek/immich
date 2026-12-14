@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { page } from '$app/state';
+  import PrivateAlbums from './PrivateAlbums.svelte';
+  import { mdiFolderLockOutline } from '@mdi/js';
   import ActionMenuItem from '#lib/components/ActionMenuItem.svelte';
   import OnEvents from '#lib/components/OnEvents.svelte';
   import UserPageLayout from '#lib/components/layouts/UserPageLayout.svelte';
@@ -28,6 +31,7 @@
   let { data }: Props = $props();
 
   let timelineManager = $state<TimelineManager>() as TimelineManager;
+  let albums = $state(false);
   const options = { visibility: AssetVisibility.Locked };
 
   const handleMoveOffLockedFolder = (assetIds: string[]) => {
@@ -37,7 +41,16 @@
 
   const { LockSession } = $derived(getUserActions($t));
 
+  $effect(() => {
+    if (!data.pinExpiresAt) {
+      return;
+    }
+    const timer = setTimeout(() => void onSessionLocked(), Math.max(0, Date.parse(data.pinExpiresAt) - Date.now()));
+    return () => clearTimeout(timer);
+  });
+
   const onSessionLocked = async () => {
+    albums = false;
     await goto(Route.photos());
   };
 </script>
@@ -46,15 +59,28 @@
 
 <UserPageLayout
   title={data.meta.title}
-  actions={[LockSession]}
+  actions={[
+    {
+      title: albums ? $t('photos') : $t('albums'),
+      icon: mdiFolderLockOutline,
+      onAction: () => {
+        albums = !albums;
+      },
+    },
+    LockSession,
+  ]}
   hideNavbar={assetMultiSelectManager.selectionActive}
   scrollbar={false}
 >
-  <Timeline enableRouting={true} bind:timelineManager {options} assetInteraction={assetMultiSelectManager}>
-    {#snippet empty()}
-      <EmptyPlaceholder text={$t('no_locked_photos_message')} title={$t('nothing_here_yet')} class="mx-auto mt-10" />
-    {/snippet}
-  </Timeline>
+  {#if albums && !page.params.assetId}
+    <PrivateAlbums />
+  {:else}
+    <Timeline enableRouting={true} bind:timelineManager {options} assetInteraction={assetMultiSelectManager}>
+      {#snippet empty()}
+        <EmptyPlaceholder text={$t('no_locked_photos_message')} title={$t('nothing_here_yet')} class="mx-auto mt-10" />
+      {/snippet}
+    </Timeline>
+  {/if}
 </UserPageLayout>
 
 <!-- Multi-selection mode app bar -->

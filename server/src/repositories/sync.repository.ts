@@ -3,7 +3,7 @@ import { sql, type Kysely } from 'kysely';
 import { InjectKysely } from 'nestjs-kysely';
 import { TransactionHandle, columns } from 'src/database.js';
 import { DummyValue, GenerateSql } from 'src/decorators.js';
-import { MemoryType } from 'src/enum.js';
+import { AssetVisibility, MemoryType } from 'src/enum.js';
 import { DB } from 'src/schema/index.js';
 import type { SyncAck } from 'src/types.js';
 
@@ -412,6 +412,7 @@ class AssetSync extends BaseSync {
   getUpserts(options: SyncQueryOptions) {
     return this.upsertQuery('asset', options)
       .select(columns.syncAsset)
+      .where('asset.visibility', '!=', AssetVisibility.Locked)
       .select('asset.updateId')
       .where('ownerId', '=', options.userId)
       .stream();
@@ -503,6 +504,7 @@ class AssetFaceSync extends BaseSync {
       .select(columns.syncAssetFace)
       .select('asset_face.updateId')
       .leftJoin('asset', 'asset.id', 'asset_face.assetId')
+      .where('asset.visibility', '!=', AssetVisibility.Locked)
       .where('asset.ownerId', '=', options.userId)
       .stream();
   }
@@ -513,6 +515,7 @@ class AssetFaceSync extends BaseSync {
       .select(columns.syncAssetFace)
       .select('asset_face.updateId')
       .innerJoin('asset', 'asset.id', 'asset_face.assetId')
+      .where('asset.visibility', '!=', AssetVisibility.Locked)
       .innerJoin('user as owner', 'owner.id', 'asset.ownerId')
       .where('owner.clusterGroupId', '=', ({ selectFrom }) =>
         selectFrom('user').select('user.clusterGroupId').where('user.id', '=', options.userId),
@@ -527,7 +530,13 @@ class AssetExifSync extends BaseSync {
     return this.upsertQuery('asset_exif', options)
       .select(columns.syncAssetExif)
       .select('asset_exif.updateId')
-      .where('assetId', 'in', (eb) => eb.selectFrom('asset').select('id').where('ownerId', '=', options.userId))
+      .where('assetId', 'in', (eb) =>
+        eb
+          .selectFrom('asset')
+          .select('id')
+          .where('visibility', '!=', AssetVisibility.Locked)
+          .where('ownerId', '=', options.userId),
+      )
       .stream();
   }
 }
@@ -551,6 +560,7 @@ class AssetEditSync extends BaseSync {
     return this.upsertQuery('asset_edit', options)
       .select([...columns.syncAssetEdit, 'asset_edit.updateId'])
       .innerJoin('asset', 'asset.id', 'asset_edit.assetId')
+      .where('asset.visibility', '!=', AssetVisibility.Locked)
       .where('asset.ownerId', '=', options.userId)
       .stream();
   }
@@ -609,6 +619,9 @@ class MemoryToAssetSync extends BaseSync {
   getUpsertsV1(options: SyncQueryOptions) {
     return this.upsertQuery('memory_asset', options)
       .select(['memoriesId as memoryId', 'assetId as assetId'])
+      .where('assetId', 'in', (eb) =>
+        eb.selectFrom('asset').select('id').where('visibility', '!=', AssetVisibility.Locked),
+      )
       .select('updateId')
       .where('memoriesId', 'in', (eb) =>
         eb
@@ -624,6 +637,9 @@ class MemoryToAssetSync extends BaseSync {
   getUpserts(options: SyncQueryOptions) {
     return this.upsertQuery('memory_asset', options)
       .select(['memoriesId as memoryId', 'assetId as assetId'])
+      .where('assetId', 'in', (eb) =>
+        eb.selectFrom('asset').select('id').where('visibility', '!=', AssetVisibility.Locked),
+      )
       .select('updateId')
       .where('memoriesId', 'in', (eb) => eb.selectFrom('memory').select('id').where('ownerId', '=', options.userId))
       .stream();
@@ -672,6 +688,7 @@ class PartnerAssetsSync extends BaseSync {
   getBackfill(options: SyncBackfillOptions, partnerId: string) {
     return this.backfillQuery('asset', options)
       .select(columns.syncPartnerAsset)
+      .where('asset.visibility', '!=', AssetVisibility.Locked)
       .select(sql.lit(false).as('isFavorite'))
       .select('asset.updateId')
       .where('ownerId', '=', partnerId)
@@ -692,6 +709,7 @@ class PartnerAssetsSync extends BaseSync {
   getUpserts(options: SyncQueryOptions) {
     return this.upsertQuery('asset', options)
       .select(columns.syncPartnerAsset)
+      .where('asset.visibility', '!=', AssetVisibility.Locked)
       .select(sql.lit(false).as('isFavorite'))
       .select('asset.updateId')
       .where('ownerId', 'in', (eb) =>
@@ -708,6 +726,7 @@ class PartnerAssetExifsSync extends BaseSync {
       .select(columns.syncAssetExif)
       .select('asset_exif.updateId')
       .innerJoin('asset', 'asset.id', 'asset_exif.assetId')
+      .where('asset.visibility', '!=', AssetVisibility.Locked)
       .where('asset.ownerId', '=', partnerId)
       .stream();
   }
@@ -720,6 +739,7 @@ class PartnerAssetExifsSync extends BaseSync {
       .where('assetId', 'in', (eb) =>
         eb
           .selectFrom('asset')
+          .where('visibility', '!=', AssetVisibility.Locked)
           .select('id')
           .where('ownerId', 'in', (eb) =>
             eb.selectFrom('partner').select(['sharedById']).where('sharedWithId', '=', options.userId),
@@ -841,6 +861,7 @@ class AssetMetadataSync extends BaseSync {
     return this.upsertQuery('asset_metadata', options)
       .select(['assetId', 'key', 'value', 'asset_metadata.updateId'])
       .innerJoin('asset', 'asset.id', 'asset_metadata.assetId')
+      .where('asset.visibility', '!=', AssetVisibility.Locked)
       .where('asset.ownerId', '=', userId)
       .stream();
   }
@@ -865,6 +886,7 @@ class AssetOcrSync extends BaseSync {
     return this.upsertQuery('asset_ocr', options)
       .select(columns.syncAssetOcr)
       .innerJoin('asset', 'asset.id', 'asset_ocr.assetId')
+      .where('asset.visibility', '!=', AssetVisibility.Locked)
       .where('asset.ownerId', '=', userId)
       .stream();
   }

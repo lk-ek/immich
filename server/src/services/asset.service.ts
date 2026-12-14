@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { isUndefined, omitBy } from 'lodash-es';
 import { DateTime, Duration } from 'luxon';
@@ -57,6 +58,45 @@ import { transformOcrBoundingBox } from 'src/utils/transform.js';
 
 @Injectable()
 export class AssetService extends BaseService {
+  async privateAlbums(auth: AuthDto) {
+    requireElevatedPermission(auth);
+    return this.assetRepository.privateAlbums(auth.user.id);
+  }
+
+  async editPrivateAlbums(auth: AuthDto, body: unknown) {
+    requireElevatedPermission(auth);
+    const parsed = z
+      .object({
+        ids: z.array(z.uuid()).min(1).max(1000),
+        path: z
+          .string()
+          .trim()
+          .min(1)
+          .max(400)
+          .refine((value) => value.split('/').every((part) => part.trim() && !part.includes('\0'))),
+        remove: z.boolean(),
+      })
+      .safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException('Invalid album');
+    }
+    const { ids, path, remove } = parsed.data;
+    await this.requireAccess({ auth, permission: Permission.AssetUpdate, ids });
+    const updated = await this.assetRepository.editPrivateAlbums(
+      auth.user.id,
+      [...new Set(ids)],
+      path
+        .split('/')
+        .map((part) => part.trim())
+        .join('/'),
+      remove,
+    );
+    if (!updated) {
+      throw new BadRequestException('Select only locked assets');
+    }
+    this.resourceRepository.send({ userIds: [auth.user.id], changed: [Resource.assets()] });
+  }
+
   async getStatistics(auth: AuthDto, dto: AssetStatsDto) {
     if (dto.visibility === AssetVisibility.Locked) {
       requireElevatedPermission(auth);
@@ -132,10 +172,13 @@ export class AssetService extends BaseService {
       });
     }
 
-    if (!wroteMetadata) {
+    if (!wroteMetadata && asset.visibility !== AssetVisibility.Locked) {
       this.websocketRepository.clientSend('on_asset_update', auth.user.id, mapAsset(asset, { auth }));
     }
 
+    if (asset.visibility === AssetVisibility.Locked && !auth.session?.hasElevatedPermission) {
+      return mapAsset(asset, { auth }) as AssetResponseDto;
+    }
     return this.get(auth, id) as Promise<AssetResponseDto>;
   }
 
@@ -188,10 +231,6 @@ export class AssetService extends BaseService {
       await this.assetRepository.updateAll(ids, assetDto);
     }
 
-    if (visibility === AssetVisibility.Locked) {
-      await this.albumRepository.removeAssetsFromAll(ids);
-    }
-
     if (shouldWriteSidecar || Object.keys(assetDto).length > 0) {
       this.resourceRepository.send({
         userIds: [auth.user.id],
@@ -209,6 +248,9 @@ export class AssetService extends BaseService {
     } else {
       const assets = await this.assetRepository.getByIds(ids);
       for (const asset of assets) {
+        if (asset.visibility === AssetVisibility.Locked) {
+          continue;
+        }
         this.websocketRepository.clientSend('on_asset_update', auth.user.id, mapAsset(asset, { auth }));
       }
     }

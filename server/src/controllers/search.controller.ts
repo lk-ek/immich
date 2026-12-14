@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, HttpStatus, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Endpoint, HistoryBuilder } from 'src/decorators.js';
 import { AssetResponseDto } from 'src/dtos/asset-response.dto.js';
@@ -35,8 +35,12 @@ export class SearchController {
     description: 'Search for assets based on various metadata criteria.',
     history: new HistoryBuilder().added('v1').beta('v1').stable('v2'),
   })
-  searchAssets(@Auth() auth: AuthDto, @Body() dto: MetadataSearchDto): Promise<SearchResponseDto> {
-    return this.service.searchMetadata(auth, dto);
+  searchAssets(
+    @Auth() auth: AuthDto,
+    @Body() dto: MetadataSearchDto,
+    @Headers('x-immich-include-locked') locked?: string,
+  ): Promise<SearchResponseDto> {
+    return locked === '1' ? this.service.searchMetadata(auth, dto, true) : this.service.searchMetadata(auth, dto);
   }
 
   @Post('statistics')
@@ -87,8 +91,12 @@ export class SearchController {
     description: 'Perform a smart search for assets by using machine learning vectors to determine relevance.',
     history: new HistoryBuilder().added('v1').beta('v1').stable('v2'),
   })
-  searchSmart(@Auth() auth: AuthDto, @Body() dto: SmartSearchDto): Promise<SearchResponseDto> {
-    return this.service.searchSmart(auth, dto);
+  searchSmart(
+    @Auth() auth: AuthDto,
+    @Body() dto: SmartSearchDto,
+    @Headers('x-immich-include-locked') locked?: string,
+  ): Promise<SearchResponseDto> {
+    return locked === '1' ? this.service.searchSmart(auth, dto, true) : this.service.searchSmart(auth, dto);
   }
 
   @Get('explore')

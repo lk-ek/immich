@@ -87,7 +87,9 @@
 
   const onSubmit = () => {
     handlePromiseError(handleSearch());
-    saveSearchTerm(searchManager.filter.query);
+    if (!searchManager.filter.display.includeLocked) {
+      saveSearchTerm(searchManager.filter.query);
+    }
   };
 
   const onClear = () => {

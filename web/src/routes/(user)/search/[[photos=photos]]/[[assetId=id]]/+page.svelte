@@ -26,6 +26,7 @@
   import { toTimelineAsset } from '#lib/utils/timeline-util.ts';
   import {
     AssetVisibility,
+    getAuthStatus,
     type AssetBulkUpdateDto,
     type AssetResponseDto,
     type MetadataSearchDto,
@@ -33,7 +34,10 @@
   } from '@immich/sdk';
   import { ActionButton, CommandPaletteDefaultProvider, Icon, IconButton, LoadingSpinner } from '@immich/ui';
   import { mdiArrowLeft, mdiClose, mdiDotsVertical, mdiImageOffOutline, mdiSelectAll } from '@mdi/js';
-  import { onMount, tick } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
+
+  import type { PageData } from './$types';
+  let { data }: { data: PageData } = $props();
   import { t } from 'svelte-i18n';
   import { afterNavigate, goto } from '$app/navigation';
   import { page } from '$app/state';
@@ -52,18 +56,33 @@
   let scrollY = $state(0);
   let scrollYHistory = 0;
 
-  type SearchTerms = MetadataSearchDto & Pick<SmartSearchDto, 'query' | 'queryAssetId'>;
+  type SearchTerms = { includeLocked?: boolean } & MetadataSearchDto & Pick<SmartSearchDto, 'query' | 'queryAssetId'>;
   let searchQuery = $derived(page.url.searchParams.get(QueryParameter.QUERY));
   let terms = $derived<SearchTerms>(searchQuery ? JSON.parse(searchQuery) : {});
   let searchTermKeys = $derived(getObjectKeys(terms));
 
   const isSmartSearch = $derived(('query' in terms || 'queryAssetId' in terms) && config.machineLearning.clip.enabled);
-  const searchDto = $derived({ withExif: true, visibility: AssetVisibility.Timeline, ...terms });
+  const includeLocked = $derived(terms.includeLocked === true);
+  let revoked = $state(false);
+  const searchDto = $derived.by(() => {
+    const { includeLocked: _, ...filters } = terms;
+    return {
+      withExif: true,
+      ...filters,
+      visibility: filters.visibility === AssetVisibility.Archive ? AssetVisibility.Archive : AssetVisibility.Timeline,
+    };
+  });
   const searchOptions = $derived(
-    isSmartSearch ? searchSmartQuery({ ...searchDto, language: $lang }) : searchAssetsQuery(searchDto),
+    isSmartSearch
+      ? searchSmartQuery({ ...searchDto, language: $lang }, includeLocked)
+      : searchAssetsQuery(searchDto, includeLocked),
   );
   const resultsQuery = createInfiniteQuery(() => searchOptions);
-  const searchResultAssets = $derived(resultsQuery.data?.pages.flatMap(({ assets }) => assets.items) ?? []);
+  const searchResultAssets = $derived(
+    revoked || (includeLocked && resultsQuery.isError)
+      ? []
+      : (resultsQuery.data?.pages.flatMap(({ assets }) => assets.items) ?? []),
+  );
 
   const loadNextPage = () => {
     if (resultsQuery.hasNextPage && !resultsQuery.isFetchingNextPage) {
@@ -151,6 +170,7 @@
     const keyMap: Partial<Record<keyof SearchTerms, string>> = {
       takenAfter: $t('start_date'),
       takenBefore: $t('end_date'),
+      includeLocked: $t('locked_folder'),
       visibility: $t('in_archive'),
       isFavorite: $t('favorite'),
       isNotInAlbum: $t('not_in_any_album'),
@@ -236,11 +256,49 @@
     searchManager.setQuery(terms);
   }
 
-  onMount(() => searchManager.setQuery(terms));
+  function onSessionLocked() {
+    searchManager.filter.display.includeLocked = false;
+    if (!includeLocked || revoked) return;
+    revoked = true;
+    assetMultiSelectManager.clear();
+    const { includeLocked: _, ...filters } = terms;
+    void goto(Route.search(filters), { replaceState: true });
+  }
+
+  $effect(() => {
+    const current = terms;
+    untrack(() => searchManager.setQuery(current));
+    revoked = false;
+    if (current.includeLocked !== true) return;
+    const controller = new AbortController();
+    const check = async () => {
+      try {
+        const status = await getAuthStatus({ signal: controller.signal });
+        if (!status.isElevated && !controller.signal.aborted) onSessionLocked();
+      } catch {
+        if (!controller.signal.aborted) onSessionLocked();
+      }
+    };
+    const timer = setTimeout(
+      onSessionLocked,
+      data.pinExpiresAt ? Math.max(0, Date.parse(data.pinExpiresAt) - Date.now()) : 900000,
+    );
+    window.addEventListener('focus', check);
+    return () => {
+      controller.abort();
+      window.removeEventListener('focus', check);
+      clearTimeout(timer);
+      assetMultiSelectManager.clear();
+    };
+  });
+
+  onDestroy(() => {
+    searchManager.filter.display.includeLocked = false;
+  });
 </script>
 
 <svelte:window bind:scrollY />
-<OnEvents {onAlbumAddAssets} {onAssetsArchive} {onAssetsUnarchive} {onAssetsUpdate} />
+<OnEvents {onSessionLocked} {onAlbumAddAssets} {onAssetsArchive} {onAssetsUnarchive} {onAssetsUpdate} />
 
 {#if searchTermKeys.length > 0}
   <section id="search-chips" class="mx-auto mt-24 w-full max-w-7xl px-4 sm:px-8 lg:px-12">

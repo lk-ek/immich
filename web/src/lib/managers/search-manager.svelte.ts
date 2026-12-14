@@ -84,6 +84,7 @@ class SearchManager {
         takenBefore: searchQuery.takenBefore ? this.#toStartOfDayDate(searchQuery.takenBefore) : undefined,
       },
       display: {
+        includeLocked: 'includeLocked' in searchQuery && searchQuery.includeLocked === true,
         isArchive: searchQuery.visibility === AssetVisibility.Archive,
         isFavorite: searchQuery.isFavorite ?? false,
         isNotInAlbum: 'isNotInAlbum' in searchQuery && (searchQuery.isNotInAlbum ?? false),
@@ -98,7 +99,7 @@ class SearchManager {
     };
   }
 
-  #toQuery(): MetadataSearchDto | SmartSearchDto {
+  #toQuery(): (MetadataSearchDto | SmartSearchDto) & { includeLocked?: boolean } {
     let type: AssetTypeEnum | undefined = undefined;
     if (this.filter.mediaType === MediaType.Image) {
       type = AssetTypeEnum.Image;
@@ -127,6 +128,7 @@ class SearchManager {
       takenBefore: this.filter.date.takenBefore
         ? asLocalTimeISO(this.filter.date.takenBefore.endOf('day') as DateTime<true>)
         : undefined,
+      includeLocked: this.filter.display.includeLocked || undefined,
       visibility: this.filter.display.isArchive ? AssetVisibility.Archive : undefined,
       isFavorite: this.filter.display.isFavorite || undefined,
       isNotInAlbum: this.filter.display.isNotInAlbum || undefined,

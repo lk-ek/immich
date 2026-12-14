@@ -63,18 +63,26 @@ const searchResultsOptions = {
   meta: { error: { toast: 'loading_search_results_failed' } },
 } as const;
 
-export const searchAssetsQuery = (dto: MetadataSearchDto) =>
+export const searchAssetsQuery = (dto: MetadataSearchDto, includeLocked = false) =>
   infiniteQueryOptions({
     ...searchResultsOptions,
-    queryKey: QueryKeys.searchMetadata(dto),
-    queryFn: ({ pageParam, signal }) => searchAssets({ metadataSearchDto: { ...dto, page: pageParam } }, { signal }),
+    queryKey: includeLocked ? [...QueryKeys.searchMetadata(dto), 'with-locked'] : QueryKeys.searchMetadata(dto),
+    queryFn: ({ pageParam, signal }) =>
+      searchAssets(
+        { metadataSearchDto: { ...dto, page: pageParam } },
+        { signal, ...(includeLocked ? { headers: { 'x-immich-include-locked': '1' } } : {}) },
+      ),
   });
 
-export const searchSmartQuery = (dto: SmartSearchDto) =>
+export const searchSmartQuery = (dto: SmartSearchDto, includeLocked = false) =>
   infiniteQueryOptions({
     ...searchResultsOptions,
-    queryKey: QueryKeys.searchSmart(dto),
-    queryFn: ({ pageParam, signal }) => searchSmart({ smartSearchDto: { ...dto, page: pageParam } }, { signal }),
+    queryKey: includeLocked ? [...QueryKeys.searchSmart(dto), 'with-locked'] : QueryKeys.searchSmart(dto),
+    queryFn: ({ pageParam, signal }) =>
+      searchSmart(
+        { smartSearchDto: { ...dto, page: pageParam } },
+        { signal, ...(includeLocked ? { headers: { 'x-immich-include-locked': '1' } } : {}) },
+      ),
   });
 
 export const updateSearchResults = (queryKey: QueryKey, update: (assets: AssetResponseDto[]) => AssetResponseDto[]) =>

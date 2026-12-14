@@ -56,26 +56,31 @@
   let scrollY = $state(0);
   let scrollYHistory = 0;
 
-  type SearchTerms = { includeLocked?: boolean } & MetadataSearchDto & Pick<SmartSearchDto, 'query' | 'queryAssetId'>;
+  type SearchTerms = { includeLocked?: boolean | 'only' } & MetadataSearchDto & Pick<SmartSearchDto, 'query' | 'queryAssetId'>;
   let searchQuery = $derived(page.url.searchParams.get(QueryParameter.QUERY));
   let terms = $derived<SearchTerms>(searchQuery ? JSON.parse(searchQuery) : {});
   let searchTermKeys = $derived(getObjectKeys(terms));
 
   const isSmartSearch = $derived(('query' in terms || 'queryAssetId' in terms) && config.machineLearning.clip.enabled);
-  const includeLocked = $derived(terms.includeLocked === true);
+  const lockedOnly = $derived(terms.includeLocked === 'only');
+  const includeLocked = $derived(terms.includeLocked === true || lockedOnly);
   let revoked = $state(false);
   const searchDto = $derived.by(() => {
     const { includeLocked: _, ...filters } = terms;
     return {
       withExif: true,
       ...filters,
-      visibility: filters.visibility === AssetVisibility.Archive ? AssetVisibility.Archive : AssetVisibility.Timeline,
+      visibility: lockedOnly
+        ? AssetVisibility.Locked
+        : filters.visibility === AssetVisibility.Archive
+          ? AssetVisibility.Archive
+          : AssetVisibility.Timeline,
     };
   });
   const searchOptions = $derived(
     isSmartSearch
-      ? searchSmartQuery({ ...searchDto, language: $lang }, includeLocked)
-      : searchAssetsQuery(searchDto, includeLocked),
+      ? searchSmartQuery({ ...searchDto, language: $lang }, terms.includeLocked === true)
+      : searchAssetsQuery(searchDto, terms.includeLocked === true),
   );
   const resultsQuery = createInfiniteQuery(() => searchOptions);
   const searchResultAssets = $derived(
@@ -170,7 +175,7 @@
     const keyMap: Partial<Record<keyof SearchTerms, string>> = {
       takenAfter: $t('start_date'),
       takenBefore: $t('end_date'),
-      includeLocked: $t('locked_folder'),
+      includeLocked: lockedOnly ? $t('locked_folder') : `${$t('library')} + ${$t('locked_folder')}`,
       visibility: $t('in_archive'),
       isFavorite: $t('favorite'),
       isNotInAlbum: $t('not_in_any_album'),
@@ -269,7 +274,7 @@
     const current = terms;
     untrack(() => searchManager.setQuery(current));
     revoked = false;
-    if (current.includeLocked !== true) return;
+    if (!includeLocked) return;
     const controller = new AbortController();
     const check = async () => {
       try {
@@ -314,7 +319,7 @@
             {getHumanReadableSearchKey(searchKey as keyof SearchTerms)}
           </span>
 
-          {#if value !== true}
+          {#if value !== true && searchKey !== 'includeLocked'}
             <span class="max-w-[min(36rem,55vw)] min-w-0 truncate px-3 py-1.5 text-immich-fg dark:text-immich-dark-fg">
               {#if (searchKey === 'takenAfter' || searchKey === 'takenBefore') && typeof value === 'string'}
                 {getHumanReadableDate(value)}

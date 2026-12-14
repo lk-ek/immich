@@ -10,7 +10,8 @@ import type { PageLoad } from './$types';
 export const load = (async ({ url }) => {
   await authenticate(url);
   const raw = url.searchParams.get(QueryParameter.QUERY);
-  const includeLocked = raw && JSON.parse(raw)?.includeLocked === true;
+  const scope = raw && JSON.parse(raw)?.includeLocked;
+  const includeLocked = scope === true || scope === 'only';
   let pinExpiresAt: string | undefined;
   if (includeLocked) {
     const status = await queryClient.query(getAuthStatusQuery());

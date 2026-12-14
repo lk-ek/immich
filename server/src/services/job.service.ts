@@ -132,7 +132,7 @@ export class JobService extends BaseService {
         const asset = await this.assetRepository.getById(item.data.id);
         const edits = await this.assetEditRepository.getWithSyncInfo(item.data.id);
 
-        if (asset) {
+        if (asset && asset.visibility !== AssetVisibility.Locked) {
           this.websocketRepository.clientSend('AssetEditReadyV2', asset.ownerId, {
             asset: {
               id: asset.id,

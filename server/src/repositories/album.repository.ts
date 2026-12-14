@@ -51,6 +51,24 @@ const isAlbumOwned = (ownerId: string) => (eb: ExpressionBuilder<DB, 'album'>) =
 export class AlbumRepository {
   constructor(@InjectKysely() private db: Kysely<DB>) {}
 
+  async storageAlbum(owner: string, id: string) {
+    const { rows } = await sql<{ albumName: string; startDate: Date; endDate: Date }>`
+      with selected as (
+        select b.id,b."albumName" from immich_private_search_album m
+        join album b on b.id=m."albumId" and b."deletedAt" is null
+        join album_user u on u."albumId"=b.id and u."userId"=${owner}
+        where m."assetId"=${id} order by b."createdAt" desc,b.id limit 1
+      )
+      select b."albumName",min(a."localDateTime" at time zone 'UTC')::date as "startDate",
+        max(a."localDateTime" at time zone 'UTC')::date as "endDate"
+      from selected b join immich_private_search_album m on m."albumId"=b.id
+      join asset a on a.id=m."assetId" and a."deletedAt" is null
+      where a.visibility in ('timeline','archive') or (a."ownerId"=${owner} and a.visibility='locked')
+      group by b.id,b."albumName"
+    `.execute(this.db);
+    return rows[0];
+  }
+
   async savedMemberships(owner: string, albums: string[], ids: string[]) {
     const { rows } = await sql<{ asset: string }>`
       SELECT m.asset FROM immich_private_membership m

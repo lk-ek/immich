@@ -409,20 +409,32 @@ export class MediaService extends BaseService {
     ownerId,
     personGroupId,
   }: JobOf<JobName.PersonGenerateThumbnail>): Promise<JobStatus> {
+    const result = await this.renderPersonFace(ownerId, personGroupId);
+    return result ? JobStatus.Success : JobStatus.Failed;
+  }
+
+  async renderPersonFace(ownerId: string, personGroupId: string, alternate?: string): Promise<string | undefined> {
     const { image } = await this.getConfig({ withCache: true });
-    const data = await this.personRepository.getDataForThumbnailGenerationJob({ ownerId, personGroupId });
+    const data = alternate
+      ? await this.personRepository.getDataForThumbnailGenerationJob({ ownerId, personGroupId }, alternate)
+      : await this.personRepository.getDataForThumbnailGenerationJob({ ownerId, personGroupId });
     if (!data) {
       this.logger.error(`Could not generate person thumbnail for ${personGroupId}: missing data`);
-      return JobStatus.Failed;
+      return;
     }
 
+    const variant = alternate ? `public-${alternate}-${new Date(data.sourceUpdatedAt).getTime()}` : data.sourceFaceId;
+    const thumbnailPath = StorageCore.getPersonThumbnailPath(
+      { ownerId, personGroupId: variant ? `${personGroupId}-${variant}` : personGroupId }, image.thumbnail.format,
+    );
+    if (alternate && await this.storageRepository.checkFileExists(thumbnailPath)) return thumbnailPath;
     const { x1, y1, x2, y2, oldWidth, oldHeight, exifOrientation, previewPath, originalPath, edits } = data;
     const orientationEdits = edits.filter((edit) => edit.action !== AssetEditAction.Crop);
     let inputImage: string | Buffer;
     if (data.type === AssetType.Video) {
       if (!previewPath) {
         this.logger.error(`Could not generate person thumbnail for video ${personGroupId}: missing preview path`);
-        return JobStatus.Failed;
+        return;
       }
       inputImage = previewPath;
     } else if (image.extractEmbedded && mimeTypes.isRaw(originalPath)) {
@@ -439,7 +451,6 @@ export class MediaService extends BaseService {
       orientation: Buffer.isBuffer(inputImage) && exifOrientation ? Number(exifOrientation) : undefined,
     });
 
-    const thumbnailPath = StorageCore.getPersonThumbnailPath({ ownerId, personGroupId }, image.thumbnail.format);
     this.storageCore.ensureFolders(thumbnailPath);
 
     const thumbnailOptions: GenerateThumbnailOptions = {
@@ -465,12 +476,13 @@ export class MediaService extends BaseService {
     };
 
     await this.mediaRepository.generateThumbnail(decoded, thumbnailOptions, thumbnailPath);
-    await this.personRepository.update({ ownerId, personGroupId, thumbnailPath });
+    if (alternate) return thumbnailPath;
+    if (!await this.personRepository.publishThumbnail(ownerId, personGroupId, data.sourceFaceId, thumbnailPath)) return;
     if (data.thumbnailPath && data.thumbnailPath !== thumbnailPath) {
       await this.jobRepository.queue({ name: JobName.FileDelete, data: { files: [data.thumbnailPath] } });
     }
 
-    return JobStatus.Success;
+    return thumbnailPath;
   }
 
   private getCrop(

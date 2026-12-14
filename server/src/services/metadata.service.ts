@@ -399,7 +399,7 @@ export class MetadataService extends BaseService {
       },
     );
 
-    if (this.isMotionPhoto(asset, exifTags)) {
+    if (asset.visibility !== AssetVisibility.Locked && this.isMotionPhoto(asset, exifTags)) {
       tasks.push(() => this.applyMotionPhotos(asset, exifTags, dates, stats));
     }
 
@@ -769,6 +769,7 @@ export class MetadataService extends BaseService {
       }
 
       // Hide the motion photo video asset if it's not already hidden to prepare for linking
+      if (motionAsset.visibility === AssetVisibility.Locked) return;
       if (motionAsset.visibility === AssetVisibility.Timeline) {
         await this.assetRepository.update({
           id: motionAsset.id,

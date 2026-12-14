@@ -414,7 +414,9 @@ class AssetSync extends BaseSync {
   @GenerateSql({ params: [dummyQueryOptions], stream: true })
   getUpserts(options: SyncQueryOptions) {
     return this.upsertQuery('asset', options)
-      .select(columns.syncAsset)
+      .select(columns.syncAsset.filter((column) => column !== 'asset.visibility'))
+      .select(sql<AssetVisibility>`case when exists (select from immich_private_saved s where s.asset=asset.id and s.previous='hidden')
+        then 'hidden' else asset.visibility end`.as('visibility'))
       .select('asset.updateId')
       .where('ownerId', '=', options.userId)
       .stream();
@@ -459,7 +461,8 @@ class PersonSync extends BaseSync {
         'isFavorite',
         'color',
         'updateId',
-        'faceAssetId',
+        sql<string | null>`case when exists (select from asset_face f where f.id=person."faceAssetId"
+          and f."assetVisibility"='locked') then null else person."faceAssetId" end`.as('faceAssetId'),
       ])
       .where('ownerId', '=', options.userId)
       .stream();

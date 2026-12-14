@@ -83,7 +83,7 @@ describe(MemoryService.name, () => {
         id: memory.id,
       });
 
-      expect(mocks.memory.get).toHaveBeenCalledWith(memory.id);
+      expect(mocks.memory.get).toHaveBeenCalledWith(memory.id, false);
       expect(mocks.access.memory.checkOwnerAccess).toHaveBeenCalledWith(memory.ownerId, new Set([memory.id]));
     });
   });

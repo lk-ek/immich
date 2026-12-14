@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   HttpCode,
   HttpStatus,
   Next,
@@ -59,8 +60,8 @@ export class PersonController {
     description: 'Retrieve a list of all people.',
     history: new HistoryBuilder().added('v1').beta('v1').stable('v2'),
   })
-  getAllPeople(@Auth() auth: AuthDto, @Query() options: PersonSearchDto): Promise<PeopleResponseDto> {
-    return this.service.getAll(auth, options);
+  getAllPeople(@Auth() auth: AuthDto, @Query() options: PersonSearchDto, @Headers('x-immich-include-locked') locked?: string): Promise<PeopleResponseDto> {
+    return this.service.getAll(auth, options, locked === '1');
   }
 
   @Post()
@@ -171,8 +172,10 @@ export class PersonController {
     @Next() next: NextFunction,
     @Auth() auth: AuthDto,
     @Param() { id }: UUIDParamDto,
+    @Query('unlocked') unlocked?: string,
   ) {
-    await sendFile(res, next, () => this.service.getThumbnail(auth, id), this.logger);
+    res.header('Cache-Control', 'private, no-store');
+    await sendFile(res, next, () => this.service.getThumbnail(auth, id, unlocked === '1'), this.logger);
   }
 
   @Put(':id/reassign')

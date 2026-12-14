@@ -1707,6 +1707,9 @@ describe(MediaService.name, () => {
   });
 
   describe('handleGeneratePersonThumbnail', () => {
+    beforeEach(() => {
+      mocks.person.publishThumbnail.mockResolvedValue({ thumbnailPath: 'thumbnail.webp' });
+    });
     it('should generate a thumbnail even if machine learning is disabled', async () => {
       mocks.systemMetadata.get.mockResolvedValue(systemConfigStub.machineLearningDisabled);
       mocks.person.getDataForThumbnailGenerationJob.mockResolvedValue(personThumbnailStub.newThumbnailMiddle);
@@ -1780,11 +1783,7 @@ describe(MediaService.name, () => {
         },
         expect.any(String),
       );
-      expect(mocks.person.update).toHaveBeenCalledWith({
-        ownerId: person.ownerId,
-        personGroupId: person.personGroupId,
-        thumbnailPath: expect.any(String),
-      });
+      expect(mocks.person.publishThumbnail).toHaveBeenCalledWith(person.ownerId, person.personGroupId, 'face-1', expect.any(String));
     });
 
     it('should replace a thumbnail in a different format', async () => {
@@ -1801,11 +1800,7 @@ describe(MediaService.name, () => {
         sut.handleGeneratePersonThumbnail({ ownerId: person.ownerId, personGroupId: person.personGroupId }),
       ).resolves.toBe(JobStatus.Success);
 
-      expect(mocks.person.update).toHaveBeenCalledWith({
-        ownerId: person.ownerId,
-        personGroupId: person.personGroupId,
-        thumbnailPath: expect.stringMatching(/\.webp$/),
-      });
+      expect(mocks.person.publishThumbnail).toHaveBeenCalledWith(person.ownerId, person.personGroupId, 'face-1', expect.stringMatching(/\.webp$/));
       expect(mocks.job.queue).toHaveBeenCalledWith({
         name: JobName.FileDelete,
         data: { files: ['/data/thumbs/person.jpeg'] },
@@ -1912,11 +1907,7 @@ describe(MediaService.name, () => {
         },
         expect.any(String),
       );
-      expect(mocks.person.update).toHaveBeenCalledWith({
-        ownerId: person.ownerId,
-        personGroupId: person.personGroupId,
-        thumbnailPath: expect.any(String),
-      });
+      expect(mocks.person.publishThumbnail).toHaveBeenCalledWith(person.ownerId, person.personGroupId, 'face-1', expect.any(String));
     });
 
     it('should generate a thumbnail without going negative', async () => {

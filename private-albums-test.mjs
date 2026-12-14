@@ -28,9 +28,28 @@ await db.exec(
   'ALTER TABLE asset ADD COLUMN "stackId" uuid, ADD COLUMN "updatedAt" timestamp; CREATE TABLE album_asset_audit ("assetId" uuid, "albumId" uuid)',
 );
 await db.exec(upgrade);
+const [, derivatives, , revert] = fs.readFileSync('server/src/schema/migrations/1797300000002-PrivateDerivatives.ts','utf8').split('`');
+await db.exec(`CREATE TABLE person ("faceAssetId" uuid, "updatedAt" timestamp, "thumbnailPath" text);
+CREATE TABLE asset_face (id uuid, "assetId" uuid);
+CREATE TABLE memory (id uuid, "updatedAt" timestamp, "ownerId" uuid);
+ALTER TABLE memory_asset ADD COLUMN "memoriesId" uuid;
+INSERT INTO asset_face SELECT gen_random_uuid(),id FROM asset;
+INSERT INTO person SELECT id,null,'chosen.jpg' FROM asset_face;
+INSERT INTO memory SELECT gen_random_uuid(),null,"ownerId" FROM asset;
+INSERT INTO memory_asset SELECT asset.id, null,memory.id FROM asset,memory;`);
+await db.exec(derivatives);
 await db.exec("update asset set visibility='locked'");
 const count = async (t) => (await db.query('select * from ' + t)).rows.length;
 assert.equal(await count('album_asset'), 0);
+assert.equal(await count('immich_private_search_album'), 1);
+assert.equal(await count('person p join asset_face f on f.id=p."faceAssetId" where p."updatedAt" is not null'),1);
+assert.equal(await count('memory_asset'),1);
+const predicate = fs.readFileSync('server/src/repositories/memory.repository.ts','utf8').split('const memoryVisible =')[1].split('`')[1]
+  .replace('${unlocked}', '$1').replace('${standaloneAsset}',fs.readFileSync('server/src/utils/database.ts','utf8').split('const standaloneAsset =')[1].split('`')[1]);
+for (const unlocked of [false,true]) {
+  const result = await db.query('select asset.id from memory_asset join asset on asset.id="assetId" join memory on memory.id="memoriesId" where '+predicate,[unlocked]);
+  assert.equal(result.rows.length,Number(unlocked));
+}
 assert.equal(await count('shared_link_asset'), 0);
 await db.exec(
   'ALTER TABLE asset ADD COLUMN "originalFileName" text, ADD COLUMN "deletedAt" timestamp, ADD COLUMN "fileCreatedAt" timestamp; ALTER TABLE album ADD COLUMN "albumName" text;',
@@ -83,6 +102,15 @@ assert.equal(await count("asset where visibility='hidden'"), 1);
 await db.exec('commit');
 assert.equal(await count('immich_private_collection'), 1);
 await db.exec('DELETE FROM immich_private_collection');
+assert.equal(await count('memory_asset'),1);
+assert.equal(await count('person p join asset_face f on f.id=p."faceAssetId"'),1);
+await db.exec(`ALTER TABLE asset ADD COLUMN type text, ADD COLUMN "isOffline" boolean default false;
+ALTER TABLE person ADD COLUMN "ownerId" uuid, ADD COLUMN "personGroupId" uuid;
+ALTER TABLE asset_face ADD COLUMN "personGroupId" uuid, ADD COLUMN "deletedAt" timestamp, ADD COLUMN "isVisible" boolean;
+CREATE TABLE asset_file ("assetId" uuid,type text);
+CREATE TABLE smart_search ("assetId" uuid);`);
+await db.exec(fs.readFileSync('private-albums-check.sql','utf8'));
+await db.exec(revert);
 await db.exec(rollback);
 await db.exec(down);
 await db.close();

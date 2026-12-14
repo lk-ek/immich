@@ -4,6 +4,10 @@ import type { RepositoryInterface } from 'src/types.js';
 
 export const newAssetRepositoryMock = (): Mocked<RepositoryInterface<AssetRepository>> => {
   return {
+    privateAlbums: vitest.fn(),
+    editPrivateAlbums: vitest.fn(),
+    updateElevated: vitest.fn(),
+    updateAllElevated: vitest.fn(),
     create: vitest.fn(),
     createAll: vitest.fn(),
     upsertExif: vitest.fn(),

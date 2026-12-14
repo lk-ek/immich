@@ -2,6 +2,7 @@ import { defaultLang, locales } from '#lib/constants.ts';
 import { authManager } from '#lib/managers/auth-manager.svelte.ts';
 import { executeMutation } from '#lib/queries/client.ts';
 import { startOAuthMutation } from '#lib/queries/oauth.query.ts';
+import { privateSession } from '#lib/managers/private-session.svelte.ts';
 import { alwaysLoadOriginalFile, lang, locale } from '#lib/stores/preferences.store.ts';
 import { isWebCompatibleImage } from '#lib/utils/asset-utils.ts';
 import { handleError } from '#lib/utils/handle-error.ts';
@@ -195,7 +196,7 @@ export const getProfileImageUrl = (user: UserResponseDto) =>
   createUrl(getUserProfileImagePath(user.id), { updatedAt: user.profileChangedAt });
 
 export const getPeopleThumbnailUrl = (person: PersonResponseDto) =>
-  createUrl(getPeopleThumbnailPath(person.id), { updatedAt: person.updatedAt });
+  createUrl(getPeopleThumbnailPath(person.id), { updatedAt: person.updatedAt, unlocked: privateSession.active ? '1' : undefined });
 
 export const copyToClipboard = async (secret: string | unknown) => {
   const $t = get(t);

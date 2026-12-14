@@ -152,20 +152,24 @@ export class MemoryService extends BaseService {
     await this.memoryRepository.cleanup();
   }
 
-  async search(auth: AuthDto, dto: MemorySearchDto) {
-    const memories = await this.memoryRepository.search(auth.user.id, dto);
+  private unlocked(auth: AuthDto) {
+    return !!auth.session?.hasElevatedPermission && !auth.apiKey && !auth.sharedLink;
+  }
+
+  async search(auth: AuthDto, dto: MemorySearchDto, requested = false) {
+    const memories = await this.memoryRepository.search(auth.user.id, dto, requested && this.unlocked(auth));
     return memories
       .filter((memory: Memory) => memory.assets && memory.assets.length > 0)
       .map((memory: Memory) => mapMemory(memory, auth));
   }
 
-  statistics(auth: AuthDto, dto: MemorySearchDto) {
-    return this.memoryRepository.statistics(auth.user.id, dto);
+  statistics(auth: AuthDto, dto: MemorySearchDto, requested = false) {
+    return this.memoryRepository.statistics(auth.user.id, dto, requested && this.unlocked(auth));
   }
 
-  async get(auth: AuthDto, id: string): Promise<MemoryResponseDto> {
+  async get(auth: AuthDto, id: string, requested = false): Promise<MemoryResponseDto> {
     await this.requireAccess({ auth, permission: Permission.MemoryRead, ids: [id] });
-    const memory = await this.findOrFail(id);
+    const memory = await this.findOrFail(id, requested && this.unlocked(auth));
     return mapMemory(memory, auth);
   }
 
@@ -255,7 +259,7 @@ export class MemoryService extends BaseService {
     this.resourceRepository.send({ userIds: [auth.user.id], changed: [Resource.memory({ id })] });
   }
 
-  private findOrFail(id: string) {
-    return findOrFail(() => this.memoryRepository.get(id), 'Memory');
+  private findOrFail(id: string, unlocked: boolean) {
+    return findOrFail(() => this.memoryRepository.get(id, unlocked), 'Memory');
   }
 }

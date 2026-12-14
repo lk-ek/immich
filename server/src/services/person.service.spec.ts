@@ -173,7 +173,7 @@ describe(PersonService.name, () => {
       expect(mocks.person.getByGroupId).toHaveBeenCalledWith({
         ownerId: auth.user.id,
         personGroupId: person.personGroupId,
-      });
+      }, true);
       expect(mocks.access.person.checkAccess).toHaveBeenCalledWith(auth.user.id, new Set(ids), PERSON_READ_ROLES);
     });
   });
@@ -185,7 +185,7 @@ describe(PersonService.name, () => {
 
       mocks.person.getForThumbnail.mockResolvedValue({
         thumbnailPath: person.thumbnailPath,
-        sharedThumbnailPath: null,
+        restricted: false, sharedThumbnailPath: null,
       });
       await expect(sut.getThumbnail(auth, person.personGroupId)).rejects.toBeInstanceOf(BadRequestException);
       expect(mocks.storage.createReadStream).not.toHaveBeenCalled();
@@ -212,7 +212,7 @@ describe(PersonService.name, () => {
       const person = PersonFactory.create({ thumbnailPath: '' });
       const ids = [{ personGroupId: person.personGroupId, ownerId: auth.user.id }];
 
-      mocks.person.getForThumbnail.mockResolvedValue({ thumbnailPath: '', sharedThumbnailPath: null });
+      mocks.person.getForThumbnail.mockResolvedValue({ thumbnailPath: '', restricted: false, sharedThumbnailPath: null });
       mocks.access.person.checkAccess.mockResolvedValue(new Set(ids));
       await expect(sut.getThumbnail(auth, person.personGroupId)).rejects.toBeInstanceOf(NotFoundException);
       expect(mocks.storage.createReadStream).not.toHaveBeenCalled();
@@ -226,7 +226,7 @@ describe(PersonService.name, () => {
 
       mocks.person.getForThumbnail.mockResolvedValue({
         thumbnailPath: person.thumbnailPath,
-        sharedThumbnailPath: null,
+        restricted: false, sharedThumbnailPath: null,
       });
       mocks.access.person.checkAccess.mockResolvedValue(new Set(ids));
       await expect(sut.getThumbnail(auth, person.personGroupId)).resolves.toEqual(
@@ -246,7 +246,7 @@ describe(PersonService.name, () => {
 
       mocks.person.getForThumbnail.mockResolvedValue({
         thumbnailPath: '',
-        sharedThumbnailPath: person.thumbnailPath,
+        restricted: false, sharedThumbnailPath: person.thumbnailPath,
       });
       mocks.access.person.checkAccess.mockResolvedValue(new Set(ids));
       await expect(sut.getThumbnail(auth, person.personGroupId)).resolves.toEqual(

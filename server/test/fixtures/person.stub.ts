@@ -6,6 +6,8 @@ import { userStub } from 'test/fixtures/user.stub.js';
 export const personThumbnailStub = {
   newThumbnailStart: Object.freeze({
     ownerId: userStub.admin.id,
+    sourceFaceId: 'face-1',
+    sourceUpdatedAt: new Date(0),
     thumbnailPath: '',
     x1: 5,
     y1: 5,
@@ -21,6 +23,8 @@ export const personThumbnailStub = {
   }),
   newThumbnailMiddle: Object.freeze({
     ownerId: userStub.admin.id,
+    sourceFaceId: 'face-1',
+    sourceUpdatedAt: new Date(0),
     thumbnailPath: '',
     x1: 100,
     y1: 100,
@@ -36,6 +40,8 @@ export const personThumbnailStub = {
   }),
   newThumbnailEnd: Object.freeze({
     ownerId: userStub.admin.id,
+    sourceFaceId: 'face-1',
+    sourceUpdatedAt: new Date(0),
     thumbnailPath: '',
     x1: 300,
     y1: 300,
@@ -51,6 +57,8 @@ export const personThumbnailStub = {
   }),
   rawEmbeddedThumbnail: Object.freeze({
     ownerId: userStub.admin.id,
+    sourceFaceId: 'face-1',
+    sourceUpdatedAt: new Date(0),
     thumbnailPath: '',
     x1: 100,
     y1: 100,
@@ -66,6 +74,8 @@ export const personThumbnailStub = {
   }),
   negativeCoordinate: Object.freeze({
     ownerId: userStub.admin.id,
+    sourceFaceId: 'face-1',
+    sourceUpdatedAt: new Date(0),
     thumbnailPath: '',
     x1: -176,
     y1: -230,
@@ -81,6 +91,8 @@ export const personThumbnailStub = {
   }),
   overflowingCoordinate: Object.freeze({
     ownerId: userStub.admin.id,
+    sourceFaceId: 'face-1',
+    sourceUpdatedAt: new Date(0),
     thumbnailPath: '',
     x1: 2097,
     y1: 0,
@@ -96,6 +108,8 @@ export const personThumbnailStub = {
   }),
   videoThumbnail: Object.freeze({
     ownerId: userStub.admin.id,
+    sourceFaceId: 'face-1',
+    sourceUpdatedAt: new Date(0),
     thumbnailPath: '',
     x1: 100,
     y1: 100,
@@ -111,6 +125,8 @@ export const personThumbnailStub = {
   }),
   editedThumbnailMiddle: Object.freeze({
     ownerId: userStub.admin.id,
+    sourceFaceId: 'face-1',
+    sourceUpdatedAt: new Date(0),
     thumbnailPath: '',
     x1: 100,
     y1: 100,

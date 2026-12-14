@@ -1,3 +1,4 @@
+import { standaloneAsset } from 'src/utils/database.js';
 import { Injectable } from '@nestjs/common';
 import {
   sql,
@@ -820,6 +821,7 @@ export class AssetRepository {
       .select(date.as('date'))
       .select((eb) => eb.fn.countAll<number>().as('count'))
       .where('ownerId', '=', asUuid(ownerId))
+      .where('asset.visibility', '!=', AssetVisibility.Locked)
       .where(column, '>=', dto.from)
       .where(column, '<', dto.to)
       .where('deletedAt', 'is', null)
@@ -852,6 +854,7 @@ export class AssetRepository {
             return withBoundingBox(withBoundingCircle, bbox);
           })
           .$if(options.visibility === undefined, withDefaultVisibility)
+          .$if(options.visibility === AssetVisibility.Locked, (qb) => qb.where(standaloneAsset))
           .$if(!!options.visibility, (qb) => qb.where('asset.visibility', '=', options.visibility!))
           .$if(!!options.albumId, (qb) =>
             qb
@@ -933,6 +936,7 @@ export class AssetRepository {
           .$if(!!options.withCoordinates, (qb) => qb.select(['asset_exif.latitude', 'asset_exif.longitude']))
           .where('asset.deletedAt', options.isTrashed ? 'is not' : 'is', null)
           .$if(options.visibility === undefined, withDefaultVisibility)
+          .$if(options.visibility === AssetVisibility.Locked, (qb) => qb.where(standaloneAsset))
           .$if(!!options.visibility, (qb) => qb.where('asset.visibility', '=', options.visibility!))
           .$if(!!options.bbox, (qb) => {
             const bbox = options.bbox!;

@@ -315,11 +315,19 @@ export function inSharedAlbum(userId: string, assetId: 'asset.id' | 'asset_face.
   );
 }
 
+export const standaloneAsset = sql<SqlBool>`(asset.visibility!='locked' or not exists
+  (select from immich_private_saved ips where ips.asset=asset.id and ips.previous='hidden'))`;
+
+const searchAlbums = sql<{ albumId: string; assetId: string }>`immich_private_search_album`.as('album_asset');
+
+const anyAlbum = sql<SqlBool>`(exists (select from immich_private_search_album ma where ma."assetId"=asset.id)
+  or (asset.visibility='locked' and exists (select from immich_private_collection mc where mc.asset=asset.id)))`;
+
 export function inAlbums<O>(qb: SelectQueryBuilder<DB, 'asset', O>, albumIds: string[]) {
   return qb.innerJoin(
     (eb) =>
       eb
-        .selectFrom('album_asset')
+        .selectFrom(searchAlbums)
         .select('assetId')
         .where('albumId', '=', anyUuid(albumIds!))
         .groupBy('assetId')
@@ -458,6 +466,7 @@ export function searchAssetBuilderLegacy(kysely: Kysely<DB>, options: AssetSearc
   return kysely
     .withPlugin(joinDeduplicationPlugin)
     .selectFrom('asset')
+    .where(standaloneAsset)
     .$if(!!options.visibility, (qb) =>
       options.visibility === 'not-locked'
         ? qb.where('asset.visibility', '!=', AssetVisibility.Locked)
@@ -575,7 +584,7 @@ export function searchAssetBuilderLegacy(kysely: Kysely<DB>, options: AssetSearc
       qb.where('asset.livePhotoVideoId', options.isMotion ? 'is not' : 'is', null),
     )
     .$if(!!options.isNotInAlbum && (!options.albumIds || options.albumIds.length === 0), (qb) =>
-      qb.where((eb) => eb.not(eb.exists((eb) => eb.selectFrom('album_asset').whereRef('assetId', '=', 'asset.id')))),
+      qb.where(sql<SqlBool>`not ${anyAlbum}`),
     )
     .$if(options.withStacked === false, (qb) => qb.where('asset.stackId', 'is', null))
     .$if(!!options.withExif, withExifInner)
@@ -588,7 +597,7 @@ export function searchAssetBuilderLegacy(kysely: Kysely<DB>, options: AssetSearc
 type AssetExpressionBuilder = ExpressionBuilder<DB, 'asset' | 'asset_exif'>;
 
 const albumAssets = (eb: AssetExpressionBuilder) =>
-  eb.selectFrom('album_asset').whereRef('album_asset.assetId', '=', 'asset.id');
+  eb.selectFrom(searchAlbums).whereRef('album_asset.assetId', '=', 'asset.id');
 
 const visibleFaces = (eb: AssetExpressionBuilder) =>
   eb
@@ -784,7 +793,7 @@ function branchPredicates(eb: AssetExpressionBuilder, branch: SearchFilterBranch
     ...(branch.isOffline ? [eb('asset.isOffline', '=', branch.isOffline.eq)] : []),
     ...(branch.isMotion ? [eb('asset.livePhotoVideoId', branch.isMotion.eq ? 'is not' : 'is', null)] : []),
     ...existsPredicates(eb, branch.isEncoded, () => encodedVideoFiles(eb)),
-    ...existsPredicates(eb, branch.hasAlbums, () => albumAssets(eb)),
+    ...(branch.hasAlbums === undefined ? [] : [branch.hasAlbums.eq ? anyAlbum : eb.not(anyAlbum)]),
     ...existsPredicates(eb, branch.hasPeople, () => visibleFaces(eb)),
     ...existsPredicates(eb, branch.hasTags, () => tagAssets(eb)),
     ...stringPatternPredicates(eb, 'asset.originalFileName', branch.originalFileName),
@@ -868,6 +877,7 @@ export function searchAssetBuilder(kysely: Kysely<DB>, options: AssetSearchBuild
   return kysely
     .withPlugin(joinDeduplicationPlugin)
     .selectFrom('asset')
+    .where(standaloneAsset)
     .$if(
       [topExif, ...branchExif].some((exif) => exif.length > 0),
       (qb) => qb.leftJoin('asset_exif', 'asset.id', 'asset_exif.assetId'),

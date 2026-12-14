@@ -1,4 +1,4 @@
-import { privateSession } from '#lib/managers/private-session.svelte.ts';
+import { libraryScope, privateSession } from '#lib/managers/private-session.svelte.ts';
 import { authManager } from '#lib/managers/auth-manager.svelte.ts';
 import { asMutation, queryClient } from '#lib/queries/client.ts';
 import { QueryKeys } from '#lib/queries/query-keys.ts';
@@ -25,7 +25,7 @@ type GetUsersForPeopleParams = Parameters<typeof getUsersForPeople>[0];
 const invalidatePeople = () => queryClient.invalidateQueries({ queryKey: QueryKeys.people() });
 
 export const getAllPeopleQuery = (params: GetAllPeopleParams)  => {
-  const active = privateSession.active;
+  const active = privateSession.library && privateSession.active;
   const key = QueryKeys.peopleList(params);
   return queryOptions({
     queryKey: active ? [...key, 'private'] : key,
@@ -35,7 +35,7 @@ export const getAllPeopleQuery = (params: GetAllPeopleParams)  => {
 };
 
 export const getAllPeoplePagesQuery = (params: GetAllPeopleParams)  => {
-  const active = privateSession.active;
+  const active = privateSession.library && privateSession.active;
   const key = QueryKeys.peoplePages(params);
   return infiniteQueryOptions({
     queryKey: active ? [...key, 'private'] : key,
@@ -61,11 +61,13 @@ export const getPersonQuery = (id: string) =>
     queryFn: ({ signal }) => getPerson({ id }, { signal }),
   });
 
-export const getPersonStatisticsQuery = (id: string) =>
-  queryOptions({
-    queryKey: QueryKeys.personStatistics({ id }),
-    queryFn: ({ signal }) => getPersonStatistics({ id }, { signal }),
+export const getPersonStatisticsQuery = (id: string) => {
+  const scope = libraryScope();
+  return queryOptions({
+    queryKey: [...QueryKeys.personStatistics({ id }), ...scope.key],
+    queryFn: ({ signal }) => getPersonStatistics({ id }, { signal, ...scope.options }),
   });
+};
 
 export const getUsersForPeopleQuery = (params: GetUsersForPeopleParams) =>
   queryOptions({

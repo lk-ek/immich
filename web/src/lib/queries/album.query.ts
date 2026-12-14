@@ -1,3 +1,4 @@
+import { libraryScope } from '#lib/managers/private-session.svelte.ts';
 import { authManager } from '#lib/managers/auth-manager.svelte.ts';
 import { eventManager } from '#lib/managers/event-manager.svelte.ts';
 import { asMutation, queryClient } from '#lib/queries/client.ts';
@@ -40,12 +41,14 @@ const matchesFilter = (filter: AlbumsFilter) => (album: AlbumResponseDto) =>
   (filter.isOwned === undefined || isOwned(album) === filter.isOwned) &&
   (filter.isShared === undefined || album.shared === filter.isShared);
 
-export const getAllAlbumsQuery = (filter: AlbumsFilter = {}) =>
-  queryOptions({
-    queryKey: QueryKeys.albums(),
-    queryFn: ({ signal }) => getAllAlbums({}, { signal }),
+export const getAllAlbumsQuery = (filter: AlbumsFilter = {}) => {
+  const scope = libraryScope();
+  return queryOptions({
+    queryKey: [...QueryKeys.albums(), ...scope.key],
+    queryFn: ({ signal }) => getAllAlbums({}, { signal, ...scope.options }),
     select: (albums) => albums.filter(matchesFilter(filter)),
   });
+};
 
 export const getRecentAlbumsQuery = () =>
   queryOptions({
@@ -60,11 +63,13 @@ export const getAlbumQuery = (id: string) =>
     select: findOrFail(id),
   });
 
-export const getAlbumsByAssetQuery = (assetId: string) =>
-  queryOptions({
-    queryKey: QueryKeys.albums({ assetId }),
-    queryFn: ({ signal }) => getAllAlbums({ assetId }, { signal }),
+export const getAlbumsByAssetQuery = (assetId: string) => {
+  const scope = libraryScope();
+  return queryOptions({
+    queryKey: [...QueryKeys.albums({ assetId }), ...scope.key],
+    queryFn: ({ signal }) => getAllAlbums({ assetId }, { signal, ...scope.options }),
   });
+};
 
 export const getAlbumStatisticsQuery = () =>
   queryOptions({
@@ -72,21 +77,25 @@ export const getAlbumStatisticsQuery = () =>
     queryFn: ({ signal }) => getAlbumStatistics({ signal }),
   });
 
-export const getAlbumInfoQuery = (id: string) =>
-  queryOptions({
-    queryKey: QueryKeys.album({ id }),
-    queryFn: ({ signal }) => getAlbumInfo({ ...authManager.params, id }, { signal }),
+export const getAlbumInfoQuery = (id: string) => {
+  const scope = libraryScope();
+  return queryOptions({
+    queryKey: [...QueryKeys.album({ id }), ...scope.key],
+    queryFn: ({ signal }) => getAlbumInfo({ ...authManager.params, id }, { signal, ...scope.options }),
   });
+};
 
-export const getAlbumMapMarkersQuery = (id: string) =>
-  queryOptions({
-    queryKey: QueryKeys.albumMapMarkers({ id }),
-    queryFn: ({ signal }) => getAlbumMapMarkers({ ...authManager.params, id }, { signal }),
+export const getAlbumMapMarkersQuery = (id: string) => {
+  const scope = libraryScope();
+  return queryOptions({
+    queryKey: [...QueryKeys.albumMapMarkers({ id }), ...scope.key],
+    queryFn: ({ signal }) => getAlbumMapMarkers({ ...authManager.params, id }, { signal, ...scope.options }),
   });
+};
 
 export const invalidateAlbums = () =>
   Promise.all([
-    queryClient.invalidateQueries({ queryKey: QueryKeys.albums(), exact: true }),
+    queryClient.invalidateQueries({ queryKey: QueryKeys.albums() }),
     queryClient.invalidateQueries({ queryKey: QueryKeys.albums({}) }),
     queryClient.invalidateQueries({ queryKey: QueryKeys.albumStatistics() }),
   ]);

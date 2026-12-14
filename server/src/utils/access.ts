@@ -456,6 +456,16 @@ const checkOtherAccess = async (access: AccessRepository, request: OtherAccessRe
   }
 };
 
+export function privateLibraryOwner(auth: AuthDto, requested: boolean) {
+  if (!requested) {
+    return;
+  }
+  if (auth.apiKey || auth.sharedLink || !auth.session?.hasElevatedPermission) {
+    throw new UnauthorizedException('Private library requires an unlocked session');
+  }
+  return auth.user.id;
+}
+
 export const requireElevatedPermission = (auth: AuthDto) => {
   if (!auth.session?.hasElevatedPermission) {
     throw new UnauthorizedException('Elevated permission is required');

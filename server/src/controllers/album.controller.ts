@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Header, Headers, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Endpoint, HistoryBuilder } from 'src/decorators.js';
 import {
@@ -33,8 +33,9 @@ export class AlbumController {
     description: 'Retrieve a list of albums available to the authenticated user.',
     history: new HistoryBuilder().added('v1').beta('v1').stable('v2'),
   })
-  getAllAlbums(@Auth() auth: AuthDto, @Query() query: GetAlbumsDto): Promise<AlbumResponseDto[]> {
-    return this.service.getAll(auth, query);
+  @Header('Cache-Control', 'private, no-store')
+  getAllAlbums(@Auth() auth: AuthDto, @Query() query: GetAlbumsDto, @Headers('x-immich-include-locked') mode?: string): Promise<AlbumResponseDto[]> {
+    return this.service.getAll(auth, query, mode === '1');
   }
 
   @Post()
@@ -66,8 +67,9 @@ export class AlbumController {
     description: 'Retrieve information about a specific album by its ID.',
     history: new HistoryBuilder().added('v1').beta('v1').stable('v2'),
   })
-  getAlbumInfo(@Auth() auth: AuthDto, @Param() { id }: UUIDParamDto): Promise<AlbumResponseDto> {
-    return this.service.get(auth, id);
+  @Header('Cache-Control', 'private, no-store')
+  getAlbumInfo(@Auth() auth: AuthDto, @Param() { id }: UUIDParamDto, @Headers('x-immich-include-locked') mode?: string): Promise<AlbumResponseDto> {
+    return this.service.get(auth, id, mode === '1');
   }
 
   @Patch(':id')
@@ -106,8 +108,9 @@ export class AlbumController {
     description: 'Retrieve map marker information for a specific album by its ID.',
     history: new HistoryBuilder().added('v3'),
   })
-  getAlbumMapMarkers(@Auth() auth: AuthDto, @Param() { id }: UUIDParamDto): Promise<MapMarkerResponseDto[]> {
-    return this.service.getMapMarkers(auth, id);
+  @Header('Cache-Control', 'private, no-store')
+  getAlbumMapMarkers(@Auth() auth: AuthDto, @Param() { id }: UUIDParamDto, @Headers('x-immich-include-locked') mode?: string): Promise<MapMarkerResponseDto[]> {
+    return this.service.getMapMarkers(auth, id, mode === '1');
   }
 
   @Put(':id/assets')

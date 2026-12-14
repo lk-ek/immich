@@ -1,3 +1,4 @@
+import { privateLibraryOwner } from 'src/utils/access.js';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import {
   AddUsersDto,
@@ -50,11 +51,13 @@ export class AlbumService extends BaseService {
     };
   }
 
-  async getAll({ user: { id: ownerId } }: AuthDto, { assetId, ...rest }: GetAlbumsDto): Promise<AlbumResponseDto[]> {
+  async getAll(auth: AuthDto, { assetId, ...rest }: GetAlbumsDto, requested = false): Promise<AlbumResponseDto[]> {
+    const ownerId = auth.user.id;
+    const owner = privateLibraryOwner(auth, requested);
     await this.albumRepository.updateThumbnails();
 
     const albums = assetId
-      ? await this.albumRepository.getByAssetId(ownerId, assetId)
+      ? await this.albumRepository.getByAssetId(ownerId, assetId, !!owner)
       : await this.albumRepository.getAll(ownerId, rest);
 
     if (albums.length === 0) {
@@ -63,7 +66,8 @@ export class AlbumService extends BaseService {
 
     // Get asset count for each album. Then map the result to an object:
     // { [albumId]: assetCount }
-    const results = await this.albumRepository.getMetadataForIds(albums.map((album) => album.id));
+    const ids = albums.map((album) => album.id);
+    const results = owner ? await this.albumRepository.getMetadataForIds(ids, owner) : await this.albumRepository.getMetadataForIds(ids);
     const albumMetadata: Record<string, AlbumAssetCount> = {};
     for (const metadata of results) {
       albumMetadata[metadata.albumId] = metadata;
@@ -76,7 +80,7 @@ export class AlbumService extends BaseService {
     }));
   }
 
-  async get(auth: AuthDto, id: string): Promise<AlbumResponseDto> {
+  async get(auth: AuthDto, id: string, requested = false): Promise<AlbumResponseDto> {
     await this.requireAccess({ auth, permission: Permission.AlbumRead, ids: [id] });
     await this.albumRepository.updateThumbnails();
     const album = await this.findOrFail(id, auth.user.id);
@@ -86,20 +90,21 @@ export class AlbumService extends BaseService {
     const isShared = hasSharedUsers || hasSharedLink;
 
     return {
-      ...(await this.mapWithMetadata(album, auth)),
+      ...(await this.mapWithMetadata(album, auth, privateLibraryOwner(auth, requested))),
       contributorCounts:
         isShared && !auth.sharedLink ? await this.albumRepository.getContributorCounts(album.id) : undefined,
     };
   }
 
-  async getMapMarkers(auth: AuthDto, id: string): Promise<MapMarkerResponseDto[]> {
+  async getMapMarkers(auth: AuthDto, id: string, requested = false): Promise<MapMarkerResponseDto[]> {
     await this.requireAccess({ auth, permission: Permission.AlbumRead, ids: [id] });
 
     if (isMetadataHidden(auth)) {
       return [];
     }
 
-    return this.mapRepository.getAlbumMapMarkers(id);
+    const owner = privateLibraryOwner(auth, requested);
+    return owner ? this.mapRepository.getAlbumMapMarkers(id, owner) : this.mapRepository.getAlbumMapMarkers(id);
   }
 
   async create(auth: AuthDto, dto: CreateAlbumDto): Promise<AlbumResponseDto> {
@@ -409,8 +414,8 @@ export class AlbumService extends BaseService {
     return findOrFail(() => this.albumRepository.getById(id, authUserId), 'Album');
   }
 
-  private async mapWithMetadata(album: MapAlbumDto, auth?: AuthDto): Promise<AlbumResponseDto> {
-    const [metadata] = await this.albumRepository.getMetadataForIds([album.id]);
+  private async mapWithMetadata(album: MapAlbumDto, auth?: AuthDto, owner?: string): Promise<AlbumResponseDto> {
+    const [metadata] = owner ? await this.albumRepository.getMetadataForIds([album.id], owner) : await this.albumRepository.getMetadataForIds([album.id]);
     return { ...mapAlbum(album, { auth }), ...mapAlbumMetadata(metadata) };
   }
 }

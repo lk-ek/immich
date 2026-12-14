@@ -196,7 +196,7 @@ export const getProfileImageUrl = (user: UserResponseDto) =>
   createUrl(getUserProfileImagePath(user.id), { updatedAt: user.profileChangedAt });
 
 export const getPeopleThumbnailUrl = (person: PersonResponseDto) =>
-  createUrl(getPeopleThumbnailPath(person.id), { updatedAt: person.updatedAt, unlocked: privateSession.active ? '1' : undefined });
+  createUrl(getPeopleThumbnailPath(person.id), { updatedAt: person.updatedAt, unlocked: privateSession.library && privateSession.active ? '1' : undefined });
 
 export const copyToClipboard = async (secret: string | unknown) => {
   const $t = get(t);

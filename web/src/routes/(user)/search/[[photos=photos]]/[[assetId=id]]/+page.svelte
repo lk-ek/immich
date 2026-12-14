@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { privateSession } from '#lib/managers/private-session.svelte.ts';
+
   import ActionMenuItem from '#lib/components/ActionMenuItem.svelte';
   import OnEvents from '#lib/components/OnEvents.svelte';
   import ControlAppBar from '#lib/components/shared-components/ControlAppBar.svelte';
@@ -59,7 +61,7 @@
   type SearchTerms = { includeLocked?: boolean | 'only' } & MetadataSearchDto & Pick<SmartSearchDto, 'query' | 'queryAssetId'>;
   let searchQuery = $derived(page.url.searchParams.get(QueryParameter.QUERY));
   let terms = $derived<SearchTerms>(searchQuery ? JSON.parse(searchQuery) : {});
-  let searchTermKeys = $derived(getObjectKeys(terms));
+  let searchTermKeys = $derived(getObjectKeys(terms).filter((key) => key !== 'includeLocked' || terms.includeLocked));
 
   const isSmartSearch = $derived(('query' in terms || 'queryAssetId' in terms) && config.machineLearning.clip.enabled);
   const lockedOnly = $derived(terms.includeLocked === 'only');
@@ -298,7 +300,7 @@
   });
 
   onDestroy(() => {
-    searchManager.filter.display.includeLocked = false;
+    searchManager.filter.display.includeLocked = privateSession.library;
   });
 </script>
 

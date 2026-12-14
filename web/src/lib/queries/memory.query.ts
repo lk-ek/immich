@@ -18,7 +18,7 @@ const birthdaysFirst = (memories: MemoryResponseDto[]) =>
   [...memories].sort((a, b) => Number(b.type === MemoryType.Birthday) - Number(a.type === MemoryType.Birthday));
 
 export const searchMemoriesQuery = (filters: MemoryFilters) => {
-  const active = privateSession.active;
+  const active = privateSession.library && privateSession.active;
   const key = QueryKeys.memories(filters);
   return queryOptions({
     queryKey: active ? [...key, 'private'] : key,
@@ -29,7 +29,7 @@ export const searchMemoriesQuery = (filters: MemoryFilters) => {
 };
 
 export const memoriesStatisticsQuery = (filters: MemoryFilters) => {
-  const active = privateSession.active;
+  const active = privateSession.library && privateSession.active;
   const key = QueryKeys.memoryStatistics(filters);
   return queryOptions({
     queryKey: active ? [...key, 'private'] : key,

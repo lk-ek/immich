@@ -1,4 +1,4 @@
-import { standaloneAsset } from 'src/utils/database.js';
+import { libraryVisibility, searchAlbums, standaloneAsset } from 'src/utils/database.js';
 import { Injectable } from '@nestjs/common';
 import {
   sql,
@@ -98,6 +98,7 @@ interface AssetBuilderOptions {
 }
 
 export interface TimeBucketOptions extends AssetBuilderOptions {
+  privateOwner?: string;
   order?: AssetOrder;
   orderBy?: AssetOrderBy;
 }
@@ -853,10 +854,16 @@ export class AssetRepository {
 
             return withBoundingBox(withBoundingCircle, bbox);
           })
-          .$if(options.visibility === undefined, withDefaultVisibility)
+          .$if(!!options.privateOwner, (qb) => qb.where(libraryVisibility(options.privateOwner!, !!options.visibility)))
+          .$if(!options.privateOwner && options.visibility === undefined, withDefaultVisibility)
           .$if(options.visibility === AssetVisibility.Locked, (qb) => qb.where(standaloneAsset))
-          .$if(!!options.visibility, (qb) => qb.where('asset.visibility', '=', options.visibility!))
-          .$if(!!options.albumId, (qb) =>
+          .$if(!options.privateOwner && !!options.visibility, (qb) => qb.where('asset.visibility', '=', options.visibility!))
+          .$if(!!options.albumId && !!options.privateOwner, (qb) =>
+            qb.where((eb) => eb.exists(eb.selectFrom(searchAlbums)
+              .whereRef('album_asset.assetId', '=', 'asset.id')
+              .where('album_asset.albumId', '=', asUuid(options.albumId!)))),
+          )
+          .$if(!!options.albumId && !options.privateOwner, (qb) =>
             qb
               .innerJoin('album_asset', 'asset.id', 'album_asset.assetId')
               .where('album_asset.albumId', '=', asUuid(options.albumId!)),
@@ -867,7 +874,11 @@ export class AssetRepository {
               .leftJoin('stack', (join) =>
                 join.onRef('stack.id', '=', 'asset.stackId').onRef('stack.primaryAssetId', '=', 'asset.id'),
               )
-              .where((eb) => eb.or([eb('asset.stackId', 'is', null), eb(eb.table('stack'), 'is not', null)])),
+              .where((eb) => eb.or([
+                eb('asset.stackId', 'is', null),
+                eb(eb.table('stack'), 'is not', null),
+                ...(options.privateOwner ? [eb('asset.visibility', '=', AssetVisibility.Locked)] : []),
+              ])),
           )
           .$if(!!options.userIds, (qb) =>
             qb.where((eb) => {
@@ -935,9 +946,10 @@ export class AssetRepository {
           .$if(!isMetadataHidden(auth), (qb) => qb.select(['asset_exif.city', 'asset_exif.country']))
           .$if(!!options.withCoordinates, (qb) => qb.select(['asset_exif.latitude', 'asset_exif.longitude']))
           .where('asset.deletedAt', options.isTrashed ? 'is not' : 'is', null)
-          .$if(options.visibility === undefined, withDefaultVisibility)
+          .$if(!!options.privateOwner, (qb) => qb.where(libraryVisibility(options.privateOwner!, !!options.visibility)))
+          .$if(!options.privateOwner && options.visibility === undefined, withDefaultVisibility)
           .$if(options.visibility === AssetVisibility.Locked, (qb) => qb.where(standaloneAsset))
-          .$if(!!options.visibility, (qb) => qb.where('asset.visibility', '=', options.visibility!))
+          .$if(!options.privateOwner && !!options.visibility, (qb) => qb.where('asset.visibility', '=', options.visibility!))
           .$if(!!options.bbox, (qb) => {
             const bbox = options.bbox!;
             const circle = getBoundingCircle(bbox);
@@ -958,7 +970,12 @@ export class AssetRepository {
           .$if(options.orderBy !== AssetOrderBy.CreatedAt, (qb) =>
             qb.where(truncatedDate(options.orderBy), '=', bucket),
           )
-          .$if(!!options.albumId, (qb) =>
+          .$if(!!options.albumId && !!options.privateOwner, (qb) =>
+            qb.where((eb) => eb.exists(eb.selectFrom(searchAlbums)
+              .whereRef('album_asset.assetId', '=', 'asset.id')
+              .where('album_asset.albumId', '=', asUuid(options.albumId!)))),
+          )
+          .$if(!!options.albumId && !options.privateOwner, (qb) =>
             qb.where((eb) =>
               eb.exists(
                 eb
@@ -979,7 +996,8 @@ export class AssetRepository {
           .$if(options.hasCoordinates !== undefined, (qb) => withCoordinatesFilter(qb, options.hasCoordinates!))
           .$if(!!options.withStacked, (qb) =>
             qb
-              .where((eb) =>
+              .where((eb) => eb.or([
+                ...(options.privateOwner ? [eb('asset.visibility', '=', AssetVisibility.Locked)] : []),
                 eb.not(
                   eb.exists(
                     eb
@@ -988,7 +1006,7 @@ export class AssetRepository {
                       .whereRef('stack.primaryAssetId', '!=', 'asset.id'),
                   ),
                 ),
-              )
+              ]))
               .leftJoinLateral(
                 (eb) =>
                   eb

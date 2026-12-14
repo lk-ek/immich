@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { privateSession } from '#lib/managers/private-session.svelte.ts';
+  import { privateSession, setPrivateLibrary } from '#lib/managers/private-session.svelte.ts';
   import { eventManager } from '#lib/managers/event-manager.svelte.ts';
   import { queryClient } from '#lib/queries/client.ts';
   import { QueryKeys } from '#lib/queries/query-keys.ts';
@@ -17,7 +17,16 @@
     const revoke = () => {
       sequence++;
       clearTimeout(timer);
+      const library = privateSession.library;
+      setPrivateLibrary(false);
       privateSession.active = false;
+      if (library) {
+        document.documentElement.style.visibility = 'hidden';
+        void queryClient.cancelQueries();
+        queryClient.removeQueries({ predicate: (q) => q.queryKey.at(-1) === 'private' });
+        location.replace('/photos');
+        return;
+      }
       assetViewerManager.showAssetViewer(false);
       queryClient.removeQueries({ queryKey: QueryKeys.memories() });
       queryClient.removeQueries({ queryKey: QueryKeys.people(), predicate: (q) => q.queryKey.at(-1) === 'private' });
@@ -25,14 +34,15 @@
     };
     const check = async () => {
       const current = ++sequence;
-      const wasActive = privateSession.active;
+      const wasActive = privateSession.active || privateSession.library;
       try {
-        const status = await getAuthStatus();
+        const status = await getAuthStatus({ signal: AbortSignal.timeout(8000) });
         if (sequence !== current) return;
         const remaining = Date.parse(status.pinExpiresAt ?? '') - Date.now();
         if (status.isElevated && remaining > 0) {
           clearTimeout(timer);
-          timer = setTimeout(() => { void check(); privateSession.active = false; }, remaining);
+          timer = setTimeout(() => eventManager.emit('SessionLocked'), remaining);
+          if (privateSession.library && !document.hidden) document.documentElement.style.visibility = '';
           privateSession.active = true;
         } else if (wasActive) {
           eventManager.emit('SessionLocked');
@@ -42,26 +52,42 @@
       }
     };
     if (channel) channel.onmessage = () => {
-      if (privateSession.active) eventManager.emit('SessionLocked');
+      if (privateSession.active || privateSession.library) revoke();
+    };
+    const conceal = () => {
+      if (privateSession.library) document.documentElement.style.visibility = 'hidden';
+    };
+    const restore = async () => {
+      await check();
     };
     const off = eventManager.on({
       SessionLocked: () => {
-        if (privateSession.active) channel?.postMessage('lock');
+        if (privateSession.active || privateSession.library) channel?.postMessage('lock');
         revoke();
       },
-      AuthLogout: () => { sequence++; clearTimeout(timer); privateSession.active = false; },
+      AuthLogout: () => { setPrivateLibrary(false); sequence++; clearTimeout(timer); privateSession.active = false; },
     });
+    const visibility = () => {
+      if (!privateSession.library) return;
+      if (document.hidden) conceal();
+      else void check();
+    };
+    document.addEventListener('visibilitychange', visibility);
     window.addEventListener('focus', check);
-    window.addEventListener('pageshow', check);
+    window.addEventListener('pageshow', restore);
+    window.addEventListener('pagehide', conceal);
     void check();
     return () => {
       sequence++;
       clearTimeout(timer);
-      privateSession.active = false;
+      if (!privateSession.library) privateSession.active = false;
       channel?.close();
       off();
+      document.removeEventListener('visibilitychange', visibility);
+      document.documentElement.style.visibility = '';
       window.removeEventListener('focus', check);
-      window.removeEventListener('pageshow', check);
+      window.removeEventListener('pageshow', restore);
+      window.removeEventListener('pagehide', conceal);
     };
   });
 

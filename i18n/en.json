@@ -1374,6 +1374,7 @@
   "location_picker_longitude_error": "Enter a valid longitude",
   "location_picker_longitude_hint": "Enter your longitude here",
   "lock": "Lock",
+  "private_library_mode": "Include Locked Folder in library",
   "locked_folder": "Locked Folder",
   "log_detail_title": "Log Detail",
   "log_out": "Log out",

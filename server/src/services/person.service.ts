@@ -50,6 +50,7 @@ import { AssetFaceTable } from 'src/schema/tables/asset-face.table.js';
 import { FaceSearchTable } from 'src/schema/tables/face-search.table.js';
 import { PersonUserTable } from 'src/schema/tables/person-user.table.js';
 import { MediaService } from 'src/services/media.service.js';
+import { privateLibraryOwner } from 'src/utils/access.js';
 import { BaseService } from 'src/services/base.service.js';
 import type { JobItem, JobOf } from 'src/types.js';
 import { getDimensions, getMyPartnerIds } from 'src/utils/asset.util.js';
@@ -215,7 +216,7 @@ export class PersonService extends BaseService {
     );
   }
 
-  async getStatistics(auth: AuthDto, personGroupId: string): Promise<PersonStatisticsResponseDto> {
+  async getStatistics(auth: AuthDto, personGroupId: string, requested = false): Promise<PersonStatisticsResponseDto> {
     await this.requirePersonAccess({
       auth,
       permission: Permission.PersonRead,
@@ -226,7 +227,11 @@ export class PersonService extends BaseService {
       userId: auth.user.id,
       repository: this.partnerRepository,
     });
-    return this.personRepository.getStatistics(personGroupId, { ownerId: auth.user.id, partnerIds });
+    return this.personRepository.getStatistics(personGroupId, {
+      ownerId: auth.user.id,
+      partnerIds,
+      ...(privateLibraryOwner(auth, requested) ? { unlocked: true } : {}),
+    });
   }
 
   async getThumbnail(auth: AuthDto, personGroupId: string, requested = false): Promise<ImmichFileResponse> {

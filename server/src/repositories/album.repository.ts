@@ -8,7 +8,7 @@ import { AlbumUserCreateDto, MapAlbumDto } from 'src/dtos/album.dto.js';
 import { AlbumUserRole } from 'src/enum.js';
 import { DB } from 'src/schema/index.js';
 import { AlbumTable } from 'src/schema/tables/album.table.js';
-import { asUuid, dummy, withDefaultVisibility } from 'src/utils/database.js';
+import { asUuid, dummy, libraryVisibility, regularAlbums, searchAlbums, withDefaultVisibility } from 'src/utils/database.js';
 
 export interface AlbumAssetCount {
   albumId: string;
@@ -110,11 +110,15 @@ export class AlbumRepository {
   }
 
   @GenerateSql({ params: [DummyValue.UUID, DummyValue.UUID] })
-  getByAssetId(ownerId: string, assetId: string) {
+  getByAssetId(ownerId: string, assetId: string, includePrivate = false) {
     return this.db
       .selectFrom('album')
       .selectAll('album')
-      .innerJoin('album_asset', 'album_asset.albumId', 'album.id')
+      .innerJoin(includePrivate ? searchAlbums : regularAlbums, 'album_asset.albumId', 'album.id')
+      .$if(includePrivate, (qb) => qb.where((eb) => eb.exists(
+        eb.selectFrom('asset').select('id').where('asset.id', '=', assetId)
+          .where('asset.deletedAt', 'is', null).where(libraryVisibility(ownerId, false)),
+      )))
       .where((eb) =>
         eb.exists(
           eb
@@ -167,7 +171,7 @@ export class AlbumRepository {
 
   @GenerateSql({ params: [[DummyValue.UUID]] })
   @ChunkedArray()
-  async getMetadataForIds(ids: string[]): Promise<AlbumAssetCount[]> {
+  async getMetadataForIds(ids: string[], owner?: string): Promise<AlbumAssetCount[]> {
     // Guard against running invalid query when ids list is empty.
     if (ids.length === 0) {
       return [];
@@ -176,8 +180,8 @@ export class AlbumRepository {
     return (
       this.db
         .selectFrom('asset')
-        .$call(withDefaultVisibility)
-        .innerJoin('album_asset', 'album_asset.assetId', 'asset.id')
+        .$call((qb) => owner ? qb.where(libraryVisibility(owner, false)) : withDefaultVisibility(qb))
+        .innerJoin(owner ? searchAlbums : regularAlbums, 'album_asset.assetId', 'asset.id')
         .select('album_asset.albumId as albumId')
         .select((eb) => eb.fn.min(sql<Date>`("asset"."localDateTime" AT TIME ZONE 'UTC'::text)::date`).as('startDate'))
         .select((eb) => eb.fn.max(sql<Date>`("asset"."localDateTime" AT TIME ZONE 'UTC'::text)::date`).as('endDate'))

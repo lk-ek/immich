@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, UnauthorizedException } from '@nestjs/common';
 import { AssetVisibility } from 'src/enum.js';
 import { TimelineService } from 'src/services/timeline.service.js';
 import { authStub } from 'test/fixtures/auth.stub.js';
@@ -13,6 +13,20 @@ describe(TimelineService.name, () => {
   });
 
   describe('getTimeBuckets', () => {
+    it('requires an elevated session for mixed visibility', async () => {
+      await expect(sut.getTimeBuckets(authStub.admin, {}, true)).rejects.toBeInstanceOf(UnauthorizedException);
+      expect(mocks.asset.getTimeBuckets).not.toHaveBeenCalled();
+    });
+
+    it('limits private timeline results to the authenticated owner', async () => {
+      const auth = authStub.adminWithElevatedPermission;
+      await sut.getTimeBuckets(auth, { visibility: AssetVisibility.Timeline }, true);
+      expect(mocks.asset.getTimeBuckets).toHaveBeenCalledWith(
+        expect.objectContaining({ privateOwner: auth.user.id, userIds: [auth.user.id] }),
+        auth,
+      );
+    });
+
     it("should return buckets if userId and albumId aren't set", async () => {
       mocks.asset.getTimeBuckets.mockResolvedValue([{ timeBucket: 'bucket', count: 1 }]);
 

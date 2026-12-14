@@ -1,3 +1,4 @@
+import { privateSession } from '#lib/managers/private-session.svelte.ts';
 import { VirtualScrollManager } from '#lib/managers/VirtualScrollManager/VirtualScrollManager.svelte.ts';
 import { authManager } from '#lib/managers/auth-manager.svelte.ts';
 import { eventManager } from '#lib/managers/event-manager.svelte.ts';
@@ -672,7 +673,9 @@ export class TimelineManager extends VirtualScrollManager {
 
   isExcluded(asset: TimelineAsset) {
     return (
-      isMismatched(this.#options.visibility, asset.visibility) ||
+      (isMismatched(this.#options.visibility, asset.visibility) &&
+        !(privateSession.library && asset.visibility === AssetVisibility.Locked &&
+          this.#options.visibility === AssetVisibility.Timeline)) ||
       isMismatched(this.#options.isFavorite, asset.isFavorite) ||
       isMismatched(this.#options.isTrashed, asset.isTrashed) ||
       (this.#options.tagId && asset.tags && !asset.tags.includes(this.#options.tagId)) ||

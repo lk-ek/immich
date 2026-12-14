@@ -1,4 +1,4 @@
-import { Controller, Get, Header, Query } from '@nestjs/common';
+import { Controller, Header, Headers, Get, Query } from '@nestjs/common';
 import { ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { Endpoint, HistoryBuilder } from 'src/decorators.js';
 import type { AuthDto } from 'src/dtos/auth.dto.js';
@@ -19,8 +19,9 @@ export class TimelineController {
     description: 'Retrieve a list of all minimal time buckets.',
     history: new HistoryBuilder().added('v1').internal('v1'),
   })
-  getTimeBuckets(@Auth() auth: AuthDto, @Query() dto: TimeBucketDto) {
-    return this.service.getTimeBuckets(auth, dto);
+  @Header('Cache-Control', 'private, no-store')
+  getTimeBuckets(@Auth() auth: AuthDto, @Query() dto: TimeBucketDto, @Headers('x-immich-include-locked') mode?: string) {
+    return this.service.getTimeBuckets(auth, dto, mode === '1');
   }
 
   @Get('bucket')
@@ -32,7 +33,8 @@ export class TimelineController {
     description: 'Retrieve a string of all asset ids in a given time bucket.',
     history: new HistoryBuilder().added('v1').internal('v1'),
   })
-  getTimeBucket(@Auth() auth: AuthDto, @Query() dto: TimeBucketAssetDto) {
-    return this.service.getTimeBucket(auth, dto);
+  @Header('Cache-Control', 'private, no-store')
+  getTimeBucket(@Auth() auth: AuthDto, @Query() dto: TimeBucketAssetDto, @Headers('x-immich-include-locked') mode?: string) {
+    return this.service.getTimeBucket(auth, dto, mode === '1');
   }
 }

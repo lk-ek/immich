@@ -50,7 +50,6 @@ import { AssetFaceTable } from 'src/schema/tables/asset-face.table.js';
 import { FaceSearchTable } from 'src/schema/tables/face-search.table.js';
 import { PersonUserTable } from 'src/schema/tables/person-user.table.js';
 import { MediaService } from 'src/services/media.service.js';
-import { isSmartSearchEnabled } from 'src/utils/misc.js';
 import { BaseService } from 'src/services/base.service.js';
 import type { JobItem, JobOf } from 'src/types.js';
 import { getDimensions, getMyPartnerIds } from 'src/utils/asset.util.js';
@@ -230,51 +229,6 @@ export class PersonService extends BaseService {
     return this.personRepository.getStatistics(personGroupId, { ownerId: auth.user.id, partnerIds });
   }
 
-  private beauty?: { model: string; vector: Promise<string> };
-
-  private async alternateThumbnail(owner: string, group: string) {
-    const { machineLearning } = await this.getConfig({ withCache: true });
-    let embedding: string | undefined;
-    if (isSmartSearchEnabled(machineLearning)) {
-      const model = machineLearning.clip.modelName;
-      try {
-        if (this.beauty?.model !== model) {
-          this.beauty = { model, vector: this.machineLearningRepository.encodeText('Beautiful', { modelName: model, language: 'en' }) };
-        }
-        embedding = await this.beauty.vector;
-      } catch {
-        this.beauty = undefined;
-      }
-    }
-
-    const excluded: string[] = [];
-    while (excluded.length < 3) {
-      let candidate;
-      try {
-        candidate = await this.personRepository.alternateFace(owner, group, embedding, excluded);
-      } catch (error) {
-        if (!embedding) {
-          throw error;
-        }
-        embedding = undefined;
-        continue;
-      }
-      if (!candidate) {
-        return;
-      }
-      excluded.push(candidate.id);
-      try {
-        const path = await BaseService.create(MediaService, this).renderPersonFace(owner, group, candidate.id);
-        const key = { ownerId: owner, personGroupId: group };
-        if (path && await this.personRepository.getDataForThumbnailGenerationJob(key, candidate.id)) {
-          return path;
-        }
-      } catch {
-        this.logger.warn(`Could not render alternative face for person ${group}`);
-      }
-    }
-  }
-
   async getThumbnail(auth: AuthDto, personGroupId: string, requested = false): Promise<ImmichFileResponse> {
     await this.requirePersonAccess({
       auth,
@@ -304,7 +258,7 @@ export class PersonService extends BaseService {
           }
         }
       }
-      thumbnailPath ??= await this.alternateThumbnail(key.ownerId, personGroupId);
+      thumbnailPath ??= await BaseService.create(MediaService, this).alternateThumbnail(key.ownerId, personGroupId);
     }
     if (!thumbnailPath) {
       throw new NotFoundException();

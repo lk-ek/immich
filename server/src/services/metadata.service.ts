@@ -973,12 +973,6 @@ export class MetadataService extends BaseService {
       await this.personRepository.createAll(
         missing.map(({ name, ownerId, personGroupId }) => ({ name, ownerId, personGroupId })),
       );
-
-      const jobs = missing.map(
-        ({ personGroupId, ownerId }) =>
-          ({ name: JobName.PersonGenerateThumbnail, data: { personGroupId, ownerId } }) as const,
-      );
-      await this.jobRepository.queueAll(jobs);
     }
 
     const facesToRemove = asset.faces.filter((face) => face.sourceType === SourceType.Exif).map((face) => face.id);
@@ -998,6 +992,11 @@ export class MetadataService extends BaseService {
 
     if (missingWithFaceAsset.length > 0) {
       await this.personRepository.updateAll(missingWithFaceAsset);
+      const jobs = missing.map(
+        ({ personGroupId, ownerId }) =>
+          ({ name: JobName.PersonGenerateThumbnail, data: { personGroupId, ownerId } }) as const,
+      );
+      await this.jobRepository.queueAll(jobs);
     }
   }
 

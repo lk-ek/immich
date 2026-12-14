@@ -77,6 +77,7 @@ export interface DeleteFacesOptions {
 }
 
 export interface GetAllPeopleOptions {
+  needsThumbnail?: boolean;
   ownerId?: string;
   thumbnailPath?: string;
   faceAssetId?: string | null;
@@ -328,6 +329,12 @@ export class PersonRepository {
       .selectFrom('person')
       .selectAll('person')
       .$if(!!options.ownerId, (qb) => qb.where('person.ownerId', '=', options.ownerId!))
+      .$if(!!options.needsThumbnail, (qb) =>
+        qb.where((eb) => eb.or([
+          eb('person.thumbnailPath', '=', ''),
+          eb('person.faceAssetId', 'is', null),
+        ])),
+      )
       .$if(options.thumbnailPath !== undefined, (qb) => qb.where('person.thumbnailPath', '=', options.thumbnailPath!))
       .$if(options.faceAssetId === null, (qb) => qb.where('person.faceAssetId', 'is', null))
       .$if(!!options.faceAssetId, (qb) => qb.where('person.faceAssetId', '=', options.faceAssetId!))
@@ -993,6 +1000,55 @@ export class PersonRepository {
       .$if(!!embedding, (qb) => qb.orderBy(sql`s.embedding <=> ${embedding}::halfvec`))
       .orderBy(sql`(f."boundingBoxX2"-f."boundingBoxX1")::bigint*(f."boundingBoxY2"-f."boundingBoxY1") desc`)
       .orderBy('f.id').executeTakeFirst();
+  }
+
+  async needsPreferredFace(ownerId: string, personGroupId: string) {
+    const row = await this.db.selectFrom('person')
+      .select('faceAssetId')
+      .where('ownerId', '=', ownerId)
+      .where('personGroupId', '=', personGroupId)
+      .executeTakeFirst();
+    return row?.faceAssetId === null;
+  }
+
+  async adoptThumbnail(ownerId: string, personGroupId: string, face: string, thumbnailPath: string) {
+    return this.db.transaction().execute(async (trx) => {
+      const candidate = await trx.selectFrom('asset_face as f')
+        .innerJoin('asset as a', 'a.id', 'f.assetId')
+        .select('f.id')
+        .where('f.id', '=', face)
+        .where('f.personGroupId', '=', personGroupId)
+        .where('f.deletedAt', 'is', null)
+        .where('f.isVisible', '=', true)
+        .where('a.ownerId', '=', ownerId)
+        .where('a.visibility', '=', AssetVisibility.Timeline)
+        .where('a.deletedAt', 'is', null)
+        .where('a.isOffline', '=', false)
+        .forShare()
+        .executeTakeFirst();
+      if (!candidate) {
+        return false;
+      }
+
+      const changed = await trx.updateTable('person')
+        .set({ faceAssetId: face })
+        .where('ownerId', '=', ownerId)
+        .where('personGroupId', '=', personGroupId)
+        .where('faceAssetId', 'is', null)
+        .returning('personGroupId')
+        .executeTakeFirst();
+      if (!changed) {
+        return false;
+      }
+
+      await trx.updateTable('person')
+        .set({ thumbnailPath })
+        .where('ownerId', '=', ownerId)
+        .where('personGroupId', '=', personGroupId)
+        .where('faceAssetId', '=', face)
+        .executeTakeFirstOrThrow();
+      return true;
+    });
   }
 
   async publishThumbnail(ownerId: string, personGroupId: string, face: string, thumbnailPath: string) {

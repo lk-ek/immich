@@ -43,7 +43,7 @@ import { tokenizeForSearch } from 'src/utils/database.js';
 import { checkFaceVisibility, checkOcrVisibility } from 'src/utils/editor.js';
 import { BaseConfig, ThumbnailConfig } from 'src/utils/media.js';
 import { mimeTypes } from 'src/utils/mime-types.js';
-import { batched, clamp } from 'src/utils/misc.js';
+import { batched, clamp, isSmartSearchEnabled } from 'src/utils/misc.js';
 import { getOutputDimensions } from 'src/utils/transform.js';
 
 interface UpsertFileOptions {
@@ -74,6 +74,11 @@ export class MediaService extends BaseService {
   @OnEvent({ name: 'AppBootstrap', workers: [ImmichWorker.Microservices] })
   async onBootstrap() {
     this.videoInterfaces = await this.storageCore.getVideoInterfaces();
+    try {
+      await this.queuePersonThumbnails(false);
+    } catch (error) {
+      this.logger.warn(`Could not queue missing person thumbnails: ${error}`);
+    }
   }
 
   @OnJob({ name: JobName.AssetGenerateThumbnailsQueueAll, queue: QueueName.ThumbnailGeneration })
@@ -98,26 +103,19 @@ export class MediaService extends BaseService {
       await this.jobRepository.queueAll(jobs);
     }
 
-    for await (const people of batched(this.personRepository.getAll(force ? undefined : { thumbnailPath: '' }))) {
-      const jobs: JobItem[] = [];
-      for (const person of people) {
-        const { ownerId, personGroupId } = person;
-        if (!person.faceAssetId) {
-          const face = await this.personRepository.getRandomFace(personGroupId);
-          if (!face) {
-            continue;
-          }
+    await this.queuePersonThumbnails(!!force);
+    return JobStatus.Success;
+  }
 
-          await this.personRepository.update({ ownerId, personGroupId, faceAssetId: face.id });
-        }
-
-        jobs.push({ name: JobName.PersonGenerateThumbnail, data: { ownerId, personGroupId } });
-      }
-
+  private async queuePersonThumbnails(force: boolean) {
+    const people = this.personRepository.getAll(force ? undefined : { needsThumbnail: true });
+    for await (const batch of batched(people)) {
+      const jobs: JobItem[] = batch.map(({ ownerId, personGroupId }) => ({
+        name: JobName.PersonGenerateThumbnail,
+        data: { ownerId, personGroupId },
+      }));
       await this.jobRepository.queueAll(jobs);
     }
-
-    return JobStatus.Success;
   }
 
   @OnJob({ name: JobName.FileMigrationQueueAll, queue: QueueName.Migration })
@@ -404,11 +402,64 @@ export class MediaService extends BaseService {
     };
   }
 
+  private static beauty?: { model: string; vector: Promise<string> };
+
+  async alternateThumbnail(owner: string, group: string, repair = false) {
+    const { machineLearning } = await this.getConfig({ withCache: true });
+    let embedding: string | undefined;
+    if (isSmartSearchEnabled(machineLearning)) {
+      const model = machineLearning.clip.modelName;
+      try {
+        if (MediaService.beauty?.model !== model) {
+          MediaService.beauty = { model, vector: this.machineLearningRepository.encodeText('Beautiful', { modelName: model, language: 'en' }) };
+        }
+        embedding = await MediaService.beauty.vector;
+      } catch {
+        MediaService.beauty = undefined;
+      }
+    }
+
+    const excluded: string[] = [];
+    while (excluded.length < 3) {
+      let candidate;
+      try {
+        candidate = await this.personRepository.alternateFace(owner, group, embedding, excluded);
+      } catch (error) {
+        if (!embedding) {
+          throw error;
+        }
+        embedding = undefined;
+        continue;
+      }
+      if (!candidate) {
+        return;
+      }
+      excluded.push(candidate.id);
+      try {
+        const path = await this.renderPersonFace(owner, group, candidate.id);
+        if (repair && path) {
+          const saved = await this.personRepository.adoptThumbnail(owner, group, candidate.id, path);
+          return saved ? path : undefined;
+        }
+        const key = { ownerId: owner, personGroupId: group };
+        if (path && await this.personRepository.getDataForThumbnailGenerationJob(key, candidate.id)) {
+          return path;
+        }
+      } catch {
+        this.logger.warn(`Could not render alternative face for person ${group}`);
+      }
+    }
+  }
+
   @OnJob({ name: JobName.PersonGenerateThumbnail, queue: QueueName.ThumbnailGeneration })
   async handleGeneratePersonThumbnail({
     ownerId,
     personGroupId,
   }: JobOf<JobName.PersonGenerateThumbnail>): Promise<JobStatus> {
+    if (await this.personRepository.needsPreferredFace(ownerId, personGroupId)) {
+      const repaired = await this.alternateThumbnail(ownerId, personGroupId, true);
+      return repaired ? JobStatus.Success : JobStatus.Skipped;
+    }
     const result = await this.renderPersonFace(ownerId, personGroupId);
     return result ? JobStatus.Success : JobStatus.Failed;
   }

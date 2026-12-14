@@ -23,7 +23,6 @@ import {
 } from 'src/enum.js';
 import { MediaService } from 'src/services/media.service.js';
 import type { AudioStreamInfo, Bitmap, JobCounts, VideoFormat, VideoStreamInfo } from 'src/types.js';
-import { AssetFaceFactory } from 'test/factories/asset-face.factory.js';
 import { AssetFactory } from 'test/factories/asset.factory.js';
 import { PersonFactory } from 'test/factories/person.factory.js';
 import { probeStub } from 'test/fixtures/media.stub.js';
@@ -112,31 +111,19 @@ describe(MediaService.name, () => {
       ]);
     });
 
-    it('should queue all people with missing thumbnail path', async () => {
-      const [person1, person2] = [
-        PersonFactory.create({ thumbnailPath: undefined }),
-        PersonFactory.create({ thumbnailPath: undefined }),
-      ];
-
-      mocks.assetJob.streamForThumbnailJob.mockReturnValue(makeStream([AssetFactory.create()]));
-      mocks.person.getAll.mockReturnValue(makeStream([person1, person2]));
-      mocks.person.getRandomFace.mockResolvedValueOnce(AssetFaceFactory.create());
-
+    it('queues missing faces even when the previous thumbnail path is populated', async () => {
+      const person = PersonFactory.create({ faceAssetId: null, thumbnailPath: 'old.jpg' });
+      mocks.assetJob.streamForThumbnailJob.mockReturnValue(makeStream());
+      mocks.person.getAll.mockReturnValue(makeStream([person]));
       await sut.handleQueueGenerateThumbnails({ force: false });
-
-      expect(mocks.assetJob.streamForThumbnailJob).toHaveBeenCalledWith({ force: false, fullsizeEnabled: false });
-      expect(mocks.person.getAll).toHaveBeenCalledWith({ thumbnailPath: '' });
-      expect(mocks.person.getRandomFace).toHaveBeenCalled();
-      expect(mocks.person.update).toHaveBeenCalledTimes(1);
+      expect(mocks.person.getAll).toHaveBeenCalledWith({ needsThumbnail: true });
       expect(mocks.job.queueAll).toHaveBeenCalledWith([
         {
           name: JobName.PersonGenerateThumbnail,
-          data: {
-            ownerId: person1.ownerId,
-            personGroupId: person1.personGroupId,
-          },
+          data: { ownerId: person.ownerId, personGroupId: person.personGroupId },
         },
       ]);
+      expect(mocks.person.update).not.toHaveBeenCalled();
     });
 
     it('should queue all assets with missing resize path', async () => {
@@ -153,7 +140,7 @@ describe(MediaService.name, () => {
         },
       ]);
 
-      expect(mocks.person.getAll).toHaveBeenCalledWith({ thumbnailPath: '' });
+      expect(mocks.person.getAll).toHaveBeenCalledWith({ needsThumbnail: true });
     });
 
     it('should queue all assets with missing preview', async () => {
@@ -166,7 +153,7 @@ describe(MediaService.name, () => {
       expect(mocks.job.queueAll).toHaveBeenCalledWith([
         { name: JobName.AssetGenerateThumbnails, data: { id: asset.id } },
       ]);
-      expect(mocks.person.getAll).toHaveBeenCalledWith({ thumbnailPath: '' });
+      expect(mocks.person.getAll).toHaveBeenCalledWith({ needsThumbnail: true });
     });
 
     it('should queue all assets with missing thumbhash', async () => {
@@ -182,7 +169,7 @@ describe(MediaService.name, () => {
         { name: JobName.AssetGenerateThumbnails, data: { id: asset.id } },
       ]);
 
-      expect(mocks.person.getAll).toHaveBeenCalledWith({ thumbnailPath: '' });
+      expect(mocks.person.getAll).toHaveBeenCalledWith({ needsThumbnail: true });
     });
 
     it('should queue all assets with missing fullsize when feature is enabled', async () => {
@@ -200,7 +187,7 @@ describe(MediaService.name, () => {
         },
       ]);
 
-      expect(mocks.person.getAll).toHaveBeenCalledWith({ thumbnailPath: '' });
+      expect(mocks.person.getAll).toHaveBeenCalledWith({ needsThumbnail: true });
     });
 
     it('should not queue assets with missing fullsize when feature is disabled', async () => {
@@ -212,7 +199,7 @@ describe(MediaService.name, () => {
 
       expect(mocks.assetJob.streamForThumbnailJob).toHaveBeenCalledWith({ force: false, fullsizeEnabled: false });
       expect(mocks.job.queueAll).toHaveBeenCalledTimes(1);
-      expect(mocks.person.getAll).toHaveBeenCalledWith({ thumbnailPath: '' });
+      expect(mocks.person.getAll).toHaveBeenCalledWith({ needsThumbnail: true });
     });
 
     it('should queue assets with edits but missing edited thumbnails', async () => {
@@ -229,7 +216,7 @@ describe(MediaService.name, () => {
         },
       ]);
 
-      expect(mocks.person.getAll).toHaveBeenCalledWith({ thumbnailPath: '' });
+      expect(mocks.person.getAll).toHaveBeenCalledWith({ needsThumbnail: true });
     });
 
     it('should not queue assets with missing edited fullsize when feature is disabled', async () => {
@@ -245,7 +232,7 @@ describe(MediaService.name, () => {
         { name: JobName.AssetEditThumbnailGeneration, data: { id: asset.id } },
       ]);
 
-      expect(mocks.person.getAll).toHaveBeenCalledWith({ thumbnailPath: '' });
+      expect(mocks.person.getAll).toHaveBeenCalledWith({ needsThumbnail: true });
     });
 
     it('should queue assets with missing fullsize when force is true, regardless of setting', async () => {
@@ -1685,6 +1672,7 @@ describe(MediaService.name, () => {
 
   describe('handleGeneratePersonThumbnail', () => {
     beforeEach(() => {
+      mocks.person.needsPreferredFace.mockResolvedValue(false);
       mocks.person.publishThumbnail.mockResolvedValue({ thumbnailPath: 'thumbnail.webp' });
     });
     it('should generate a thumbnail even if machine learning is disabled', async () => {
@@ -1704,10 +1692,16 @@ describe(MediaService.name, () => {
       expect(mocks.media.generateThumbnail).not.toHaveBeenCalled();
     });
 
-    it('should skip a person without a face asset id', async () => {
-      const person = PersonFactory.create({ faceAssetId: null });
-      await sut.handleGeneratePersonThumbnail({ ownerId: person.ownerId, personGroupId: person.personGroupId });
-      expect(mocks.media.generateThumbnail).not.toHaveBeenCalled();
+    it('only adopts a successfully rendered face when the preference is missing', async () => {
+      const key = { ownerId: 'owner-1', personGroupId: 'group-1' };
+      mocks.systemMetadata.get.mockResolvedValue(systemConfigStub.machineLearningDisabled);
+      mocks.person.needsPreferredFace.mockResolvedValue(true);
+      mocks.person.alternateFace.mockResolvedValueOnce({ id: 'bad' }).mockResolvedValueOnce({ id: 'good' });
+      const render = vi.spyOn(sut, 'renderPersonFace').mockRejectedValueOnce(new Error()).mockResolvedValueOnce('ok.jpg');
+      mocks.person.adoptThumbnail.mockResolvedValue(true);
+      await expect(sut.handleGeneratePersonThumbnail(key)).resolves.toBe(JobStatus.Success);
+      expect(render).toHaveBeenCalledTimes(2);
+      expect(mocks.person.adoptThumbnail).toHaveBeenCalledExactlyOnceWith('owner-1', 'group-1', 'good', 'ok.jpg');
     });
 
     it('should skip a person with face not found', async () => {

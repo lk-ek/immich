@@ -171,7 +171,8 @@ export class StorageTemplateService extends BaseService {
 
     const asset = await this.assetJobRepository.getForStorageTemplateJob(id);
     if (!asset) {
-      return JobStatus.Failed;
+      const component = await this.assetJobRepository.getForStorageTemplateJob(id, { includeHidden: true });
+      return component ? JobStatus.Skipped : JobStatus.Failed;
     }
 
     const user = await this.userRepository.get(asset.ownerId, {});
@@ -333,7 +334,12 @@ export class StorageTemplateService extends BaseService {
       let albumEndDate = null;
       const assetForMetadata = stillPhoto;
 
-      if (this.template.needsAlbum) {
+      if (this.template.needsAlbum && 'visibility' in assetForMetadata && assetForMetadata.visibility === 'locked') {
+        const saved = await this.albumRepository.storageAlbum(assetForMetadata.ownerId, assetForMetadata.id);
+        albumName = saved?.albumName || null;
+        albumStartDate = saved?.startDate || null;
+        albumEndDate = saved?.endDate || null;
+      } else if (this.template.needsAlbum) {
         // For motion videos, use the still photo's album information since motion videos
         // don't have album metadata attached directly
         const albums = await this.albumRepository.getByAssetId(assetForMetadata.ownerId, assetForMetadata.id);

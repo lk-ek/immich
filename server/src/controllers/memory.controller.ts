@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, HttpCode, HttpStatus, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 import { Endpoint, HistoryBuilder } from 'src/decorators.js';
 import { BulkIdResponseDto, BulkIdsDto } from 'src/dtos/asset-ids.response.dto.js';
@@ -28,8 +28,8 @@ export class MemoryController {
       'Retrieve a list of memories. Memories are sorted descending by creation date by default, although they can also be sorted in ascending order, or randomly.',
     history: new HistoryBuilder().added('v1').beta('v1').stable('v2'),
   })
-  searchMemories(@Auth() auth: AuthDto, @Query() dto: MemorySearchDto): Promise<MemoryResponseDto[]> {
-    return this.service.search(auth, dto);
+  searchMemories(@Auth() auth: AuthDto, @Query() dto: MemorySearchDto, @Headers('x-immich-include-locked') locked?: string): Promise<MemoryResponseDto[]> {
+    return this.service.search(auth, dto, locked === '1');
   }
 
   @Post()
@@ -51,8 +51,8 @@ export class MemoryController {
     description: 'Retrieve statistics about memories, such as total count and other relevant metrics.',
     history: new HistoryBuilder().added('v1').beta('v1').stable('v2'),
   })
-  memoriesStatistics(@Auth() auth: AuthDto, @Query() dto: MemorySearchDto): Promise<MemoryStatisticsResponseDto> {
-    return this.service.statistics(auth, dto);
+  memoriesStatistics(@Auth() auth: AuthDto, @Query() dto: MemorySearchDto, @Headers('x-immich-include-locked') locked?: string): Promise<MemoryStatisticsResponseDto> {
+    return this.service.statistics(auth, dto, locked === '1');
   }
 
   @Get(':id')
@@ -62,8 +62,8 @@ export class MemoryController {
     description: 'Retrieve a specific memory by its ID.',
     history: new HistoryBuilder().added('v1').beta('v1').stable('v2'),
   })
-  getMemory(@Auth() auth: AuthDto, @Param() { id }: UUIDParamDto): Promise<MemoryResponseDto> {
-    return this.service.get(auth, id);
+  getMemory(@Auth() auth: AuthDto, @Param() { id }: UUIDParamDto, @Headers('x-immich-include-locked') locked?: string): Promise<MemoryResponseDto> {
+    return this.service.get(auth, id, locked === '1');
   }
 
   @Patch(':id')

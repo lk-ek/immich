@@ -1,3 +1,4 @@
+import { privateSession } from '#lib/managers/private-session.svelte.ts';
 import { asMutation, queryClient } from '#lib/queries/client.ts';
 import { QueryKeys } from '#lib/queries/query-keys.ts';
 import {
@@ -16,19 +17,27 @@ export type MemoryFilters = Parameters<typeof searchMemories>[0];
 const birthdaysFirst = (memories: MemoryResponseDto[]) =>
   [...memories].sort((a, b) => Number(b.type === MemoryType.Birthday) - Number(a.type === MemoryType.Birthday));
 
-export const searchMemoriesQuery = (filters: MemoryFilters) =>
-  queryOptions({
-    queryKey: QueryKeys.memories(filters),
-    queryFn: ({ signal }) => searchMemories(filters, { signal }),
+export const searchMemoriesQuery = (filters: MemoryFilters) => {
+  const active = privateSession.active;
+  const key = QueryKeys.memories(filters);
+  return queryOptions({
+    queryKey: active ? [...key, 'private'] : key,
+    gcTime: active ? 0 : undefined,
+    queryFn: ({ signal }) => searchMemories(filters, { signal, ...(active ? { headers: { 'x-immich-include-locked': '1' } } : {}) }),
     select: filters.$for ? birthdaysFirst : undefined,
   });
+};
 
-export const memoriesStatisticsQuery = (filters: MemoryFilters) =>
-  queryOptions({
-    queryKey: QueryKeys.memoryStatistics(filters),
-    queryFn: ({ signal }) => memoriesStatistics(filters, { signal }),
+export const memoriesStatisticsQuery = (filters: MemoryFilters) => {
+  const active = privateSession.active;
+  const key = QueryKeys.memoryStatistics(filters);
+  return queryOptions({
+    queryKey: active ? [...key, 'private'] : key,
+    gcTime: active ? 0 : undefined,
+    queryFn: ({ signal }) => memoriesStatistics(filters, { signal, ...(active ? { headers: { 'x-immich-include-locked': '1' } } : {}) }),
     select: ({ total }) => total,
   });
+};
 
 export const updateMemoryMutation = (meta?: MutationMeta) =>
   asMutation(updateMemory, {

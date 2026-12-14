@@ -1,3 +1,4 @@
+import { privateSession } from '#lib/managers/private-session.svelte.ts';
 import { authManager } from '#lib/managers/auth-manager.svelte.ts';
 import { asMutation, queryClient } from '#lib/queries/client.ts';
 import { QueryKeys } from '#lib/queries/query-keys.ts';
@@ -23,19 +24,27 @@ type GetUsersForPeopleParams = Parameters<typeof getUsersForPeople>[0];
 
 const invalidatePeople = () => queryClient.invalidateQueries({ queryKey: QueryKeys.people() });
 
-export const getAllPeopleQuery = (params: GetAllPeopleParams) =>
-  queryOptions({
-    queryKey: QueryKeys.peopleList(params),
-    queryFn: ({ signal }) => getAllPeople(params, { signal }),
+export const getAllPeopleQuery = (params: GetAllPeopleParams)  => {
+  const active = privateSession.active;
+  const key = QueryKeys.peopleList(params);
+  return queryOptions({
+    queryKey: active ? [...key, 'private'] : key,
+    gcTime: active ? 0 : undefined,
+    queryFn: ({ signal }) => getAllPeople(params, { signal, ...(active ? { headers: { 'x-immich-include-locked': '1' } } : {}) }),
   });
+};
 
-export const getAllPeoplePagesQuery = (params: GetAllPeopleParams) =>
-  infiniteQueryOptions({
-    queryKey: QueryKeys.peoplePages(params),
-    queryFn: ({ pageParam, signal }) => getAllPeople({ ...params, page: pageParam }, { signal }),
+export const getAllPeoplePagesQuery = (params: GetAllPeopleParams)  => {
+  const active = privateSession.active;
+  const key = QueryKeys.peoplePages(params);
+  return infiniteQueryOptions({
+    queryKey: active ? [...key, 'private'] : key,
+    gcTime: active ? 0 : undefined,
+    queryFn: ({ pageParam, signal }) => getAllPeople({ ...params, page: pageParam }, { signal, ...(active ? { headers: { 'x-immich-include-locked': '1' } } : {}) }),
     initialPageParam: undefined as number | undefined,
     getNextPageParam: ({ hasNextPage }, pages) => (hasNextPage ? pages.length + 1 : undefined),
   });
+};
 
 export const fetchFirstPeoplePage = (params: GetAllPeopleParams) => {
   const options = getAllPeoplePagesQuery(params);

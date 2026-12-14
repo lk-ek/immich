@@ -17,7 +17,11 @@ import { type YearMonthDay } from 'src/repositories/asset.repository.js';
 import { DB } from 'src/schema/index.js';
 import { MemoryTable } from 'src/schema/tables/memory.table.js';
 import type { IBulkAsset } from 'src/types.js';
+import { standaloneAsset } from 'src/utils/database.js';
 import { asLocalTime } from 'src/utils/date.js';
+
+const memoryVisible = (unlocked: boolean) => sql<import('kysely').SqlBool>`(asset.visibility='timeline'
+  or (${unlocked} and asset.visibility='locked' and asset."ownerId"=memory."ownerId" and ${standaloneAsset}))`;
 
 const asMakeDate = (eb: ExpressionBuilder<DB, 'asset'>, { year, month, day }: YearMonthDay) =>
   eb.fn('make_date', [sql`${year}::int`, sql`${month}::int`, sql`${day}::int`]);
@@ -52,9 +56,12 @@ export class MemoryRepository implements IBulkAsset {
       .execute();
   }
 
-  searchBuilder(ownerId: string, dto: MemorySearchDto) {
+  searchBuilder(ownerId: string, dto: MemorySearchDto, unlocked = false) {
     return this.db
       .selectFrom('memory')
+      .where((eb) => eb.exists(eb.selectFrom('memory_asset').innerJoin('asset','asset.id','memory_asset.assetId')
+        .select('asset.id').whereRef('memory_asset.memoriesId','=','memory.id')
+        .where('asset.deletedAt','is',null).where(memoryVisible(unlocked))))
       .$if(dto.isSaved !== undefined, (qb) => qb.where('isSaved', '=', dto.isSaved!))
       .$if(dto.type !== undefined, (qb) => qb.where('type', '=', dto.type!))
       .$if(dto.for !== undefined, (qb) =>
@@ -76,8 +83,8 @@ export class MemoryRepository implements IBulkAsset {
     { params: [DummyValue.UUID, {}] },
     { name: 'date filter', params: [DummyValue.UUID, { for: DummyValue.DATE }] },
   )
-  statistics(ownerId: string, dto: MemorySearchDto) {
-    return this.searchBuilder(ownerId, dto)
+  statistics(ownerId: string, dto: MemorySearchDto, unlocked = false) {
+    return this.searchBuilder(ownerId, dto, unlocked)
       .select((qb) => qb.fn.countAll<number>().as('total'))
       .executeTakeFirstOrThrow();
   }
@@ -88,8 +95,8 @@ export class MemoryRepository implements IBulkAsset {
     { name: 'upcoming filter', params: [DummyValue.UUID, { isUpcoming: true }] },
     { name: 'not upcoming filter', params: [DummyValue.UUID, { isUpcoming: false }] },
   )
-  search(ownerId: string, dto: MemorySearchDto) {
-    return this.searchBuilder(ownerId, dto)
+  search(ownerId: string, dto: MemorySearchDto, unlocked = false) {
+    return this.searchBuilder(ownerId, dto, unlocked)
       .select((eb) =>
         jsonArrayFrom(
           eb
@@ -97,7 +104,7 @@ export class MemoryRepository implements IBulkAsset {
             .selectAll('asset')
             .innerJoin('memory_asset', 'asset.id', 'memory_asset.assetId')
             .whereRef('memory_asset.memoriesId', '=', 'memory.id')
-            .where('asset.visibility', '=', sql.lit(AssetVisibility.Timeline))
+            .where(memoryVisible(unlocked))
             .where('asset.deletedAt', 'is', null)
             .where((eb) =>
               eb.not(
@@ -194,8 +201,8 @@ export class MemoryRepository implements IBulkAsset {
   }
 
   @GenerateSql({ params: [DummyValue.UUID] })
-  get(id: string) {
-    return this.getByIdBuilder(id).executeTakeFirst();
+  get(id: string, unlocked = false) {
+    return this.getByIdBuilder(id, unlocked).executeTakeFirst();
   }
 
   async create(memory: Insertable<MemoryTable>, assetIds: Set<string>) {
@@ -263,7 +270,7 @@ export class MemoryRepository implements IBulkAsset {
     await this.db.deleteFrom('memory_asset').where('memoriesId', '=', id).where('assetId', 'in', assetIds).execute();
   }
 
-  private getByIdBuilder(id: string) {
+  private getByIdBuilder(id: string, unlocked = false) {
     return this.db
       .selectFrom('memory')
       .selectAll('memory')
@@ -275,7 +282,7 @@ export class MemoryRepository implements IBulkAsset {
             .innerJoin('memory_asset', 'asset.id', 'memory_asset.assetId')
             .whereRef('memory_asset.memoriesId', '=', 'memory.id')
             .orderBy('asset.fileCreatedAt', 'asc')
-            .where('asset.visibility', '=', sql.lit(AssetVisibility.Timeline))
+            .where(memoryVisible(unlocked))
             .where('asset.deletedAt', 'is', null),
         ).as('assets'),
       )

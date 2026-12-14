@@ -35,13 +35,14 @@ export class OcrService extends BaseService {
     }
 
     const asset = await this.assetJobRepository.getForOcr(id);
+    if (asset?.visibility === AssetVisibility.Hidden) {
+      return JobStatus.Skipped;
+    }
+
     if (!asset || !asset.previewFile) {
       return JobStatus.Failed;
     }
 
-    if (asset.visibility === AssetVisibility.Hidden) {
-      return JobStatus.Skipped;
-    }
 
     const ocrResults = await this.machineLearningRepository.ocr(asset.previewFile, machineLearning.ocr);
     const { ocrDataList, searchText } = this.parseOcrResults(id, ocrResults);

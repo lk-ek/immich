@@ -49,6 +49,8 @@ import { DB } from 'src/schema/index.js';
 import { AssetFaceTable } from 'src/schema/tables/asset-face.table.js';
 import { FaceSearchTable } from 'src/schema/tables/face-search.table.js';
 import { PersonUserTable } from 'src/schema/tables/person-user.table.js';
+import { MediaService } from 'src/services/media.service.js';
+import { isSmartSearchEnabled } from 'src/utils/misc.js';
 import { BaseService } from 'src/services/base.service.js';
 import type { JobItem, JobOf } from 'src/types.js';
 import { getDimensions, getMyPartnerIds } from 'src/utils/asset.util.js';
@@ -64,7 +66,7 @@ const shareKey = ({ personId, sharedWithId }: { personId: string; sharedWithId: 
 
 @Injectable()
 export class PersonService extends BaseService {
-  async getAll(auth: AuthDto, dto: PersonSearchDto): Promise<PeopleResponseDto> {
+  async getAll(auth: AuthDto, dto: PersonSearchDto, requested = false): Promise<PeopleResponseDto> {
     const { withHidden = false, closestAssetId, closestPersonId, page, size, ...filters } = dto;
     const pagination = {
       take: size,
@@ -80,6 +82,7 @@ export class PersonService extends BaseService {
       closestFaceAssetId: closestAssetId,
       closestPersonId,
       ...filters,
+      ...(requested && auth.session?.hasElevatedPermission && !auth.apiKey && !auth.sharedLink ? { unlocked: true } : {}),
     });
 
     return {
@@ -209,7 +212,7 @@ export class PersonService extends BaseService {
       ids: [{ personGroupId, ownerId: auth.user.id }],
     });
     return mapPerson(
-      await findOrFail(() => this.personRepository.getByGroupId({ ownerId: auth.user.id, personGroupId }), 'Person'),
+      await findOrFail(() => this.personRepository.getByGroupId({ ownerId: auth.user.id, personGroupId }, !auth.session?.hasElevatedPermission || !!auth.apiKey || !!auth.sharedLink), 'Person'),
     );
   }
 
@@ -227,14 +230,39 @@ export class PersonService extends BaseService {
     return this.personRepository.getStatistics(personGroupId, { ownerId: auth.user.id, partnerIds });
   }
 
-  async getThumbnail(auth: AuthDto, personGroupId: string): Promise<ImmichFileResponse> {
+  private beauty?: { model: string; vector: Promise<string> };
+
+  private async alternateThumbnail(owner: string, group: string) {
+    const { machineLearning } = await this.getConfig({ withCache: true });
+    let candidate;
+    if (isSmartSearchEnabled(machineLearning)) {
+      const model = machineLearning.clip.modelName;
+      try {
+        if (this.beauty?.model !== model) {
+          this.beauty = { model, vector: this.machineLearningRepository.encodeText('Beautiful', { modelName: model, language: 'en' }) };
+        }
+        candidate = await this.personRepository.alternateFace(owner, group, await this.beauty.vector);
+      } catch {
+        this.beauty = undefined;
+      }
+    }
+    candidate ??= await this.personRepository.alternateFace(owner, group);
+    if (!candidate) return;
+    const path = await BaseService.create(MediaService, this).renderPersonFace(owner, group, candidate.id);
+    if (path && await this.personRepository.getDataForThumbnailGenerationJob({ownerId: owner, personGroupId: group}, candidate.id)) return path;
+  }
+
+  async getThumbnail(auth: AuthDto, personGroupId: string, requested = false): Promise<ImmichFileResponse> {
     await this.requirePersonAccess({
       auth,
       permission: Permission.PersonRead,
       ids: [{ personGroupId, ownerId: auth.user.id }],
     });
-    const personGroup = await this.personRepository.getForThumbnail({ ownerId: auth.user.id, personGroupId });
-    const thumbnailPath = personGroup?.thumbnailPath || personGroup?.sharedThumbnailPath;
+    const key = { ownerId: auth.user.id, personGroupId };
+    const elevated = requested && auth.session?.hasElevatedPermission && !auth.apiKey && !auth.sharedLink;
+    const personGroup = elevated ? await this.personRepository.getForThumbnail(key, true) : await this.personRepository.getForThumbnail(key);
+    const thumbnailPath = personGroup?.thumbnailPath || (personGroup?.restricted
+      ? await this.alternateThumbnail(auth.user.id, personGroupId) : personGroup?.sharedThumbnailPath);
     if (!thumbnailPath) {
       throw new NotFoundException();
     }
@@ -468,13 +496,14 @@ export class PersonService extends BaseService {
 
     const asset = await this.assetJobRepository.getForDetectFacesJob(id);
     const previewFile = asset?.previewFile;
+    if (asset?.visibility === AssetVisibility.Hidden) {
+      return JobStatus.Skipped;
+    }
+
     if (!asset || !previewFile) {
       return JobStatus.Failed;
     }
 
-    if (asset.visibility === AssetVisibility.Hidden) {
-      return JobStatus.Skipped;
-    }
 
     const { imageHeight, imageWidth, faces } = await this.machineLearningRepository.detectFaces(
       previewFile.path,
@@ -513,7 +542,7 @@ export class PersonService extends BaseService {
       // prefer metadata faces over machine learning duplicates
       const match = matches.find((face) => face.sourceType !== SourceType.MachineLearning) ?? matches[0];
 
-      if (match && !mlFaceIds.delete(match.id)) {
+      if (match && (!mlFaceIds.delete(match.id) || asset.visibility === AssetVisibility.Locked) && !embeddings.some((entry) => entry.faceId === match.id)) {
         embeddings.push({ faceId: match.id, embedding });
       } else if (!match) {
         const faceId = this.cryptoRepository.randomUUID();
@@ -521,7 +550,7 @@ export class PersonService extends BaseService {
         embeddings.push({ faceId, embedding });
       }
     }
-    const faceIdsToRemove = [...mlFaceIds];
+    const faceIdsToRemove = asset.visibility === AssetVisibility.Locked ? [] : [...mlFaceIds];
 
     if (facesToAdd.length > 0 || faceIdsToRemove.length > 0 || embeddings.length > 0) {
       await this.personRepository.refreshFaces(facesToAdd, faceIdsToRemove, embeddings);

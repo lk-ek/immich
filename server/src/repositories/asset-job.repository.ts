@@ -1,3 +1,4 @@
+import { standaloneAsset } from 'src/utils/database.js';
 import { Injectable } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import { jsonArrayFrom, jsonObjectFrom } from 'kysely/helpers/postgres';
@@ -63,6 +64,7 @@ export class AssetJobRepository {
   streamForThumbnailJob(options: { force: boolean | undefined; fullsizeEnabled: boolean }) {
     return this.db
       .selectFrom('asset')
+      .where(standaloneAsset)
       .select(['asset.id', 'asset.isEdited'])
       .where('asset.deletedAt', 'is', null)
       .where('asset.visibility', '!=', sql.lit(AssetVisibility.Hidden))
@@ -118,7 +120,7 @@ export class AssetJobRepository {
       .selectFrom('asset')
       .select([
         'asset.id',
-        'asset.visibility',
+        sql<AssetVisibility>`case when ${standaloneAsset} then asset.visibility else 'hidden' end`.as('visibility'),
         'asset.originalFileName',
         'asset.originalPath',
         'asset.ownerId',
@@ -179,6 +181,7 @@ export class AssetJobRepository {
   private assetsWithPreviews() {
     return this.db
       .selectFrom('asset')
+      .where(standaloneAsset)
       .where('asset.visibility', '!=', AssetVisibility.Hidden)
       .where('asset.deletedAt', 'is', null)
       .innerJoin('asset_job_status as job_status', 'assetId', 'asset.id')
@@ -222,7 +225,7 @@ export class AssetJobRepository {
   getForClipEncoding(id: string) {
     return this.db
       .selectFrom('asset')
-      .select(['asset.id', 'asset.visibility'])
+      .select(['asset.id', sql<AssetVisibility>`case when ${standaloneAsset} then asset.visibility else 'hidden' end`.as('visibility')])
       .select((eb) => withFiles(eb, AssetFileType.Preview))
       .where('asset.id', '=', id)
       .executeTakeFirst();
@@ -232,7 +235,7 @@ export class AssetJobRepository {
   getForDetectFacesJob(id: string) {
     return this.db
       .selectFrom('asset')
-      .select(['asset.id', 'asset.visibility'])
+      .select(['asset.id', sql<AssetVisibility>`case when ${standaloneAsset} then asset.visibility else 'hidden' end`.as('visibility')])
       .$call(withExifInner)
       .select((eb) => withFaces(eb, true, true))
       .select(withEdits)
@@ -255,7 +258,7 @@ export class AssetJobRepository {
   getForOcr(id: string) {
     return this.db
       .selectFrom('asset')
-      .select((eb) => ['asset.ownerId', 'asset.visibility', withFilePath(eb, AssetFileType.Preview).as('previewFile')])
+      .select((eb) => ['asset.ownerId', sql<AssetVisibility>`case when ${standaloneAsset} then asset.visibility else 'hidden' end`.as('visibility'), withFilePath(eb, AssetFileType.Preview).as('previewFile')])
       .where('asset.id', '=', id)
       .executeTakeFirst();
   }
@@ -391,13 +394,13 @@ export class AssetJobRepository {
   getForStorageTemplateJob(id: string, options?: { includeHidden?: boolean }) {
     return this.storageTemplateAssetQuery()
       .where('asset.id', '=', id)
-      .$if(!options?.includeHidden, (qb) => qb.where('asset.visibility', '!=', AssetVisibility.Hidden))
+      .$if(!options?.includeHidden, (qb) => qb.where(standaloneAsset).where('asset.visibility', '!=', AssetVisibility.Hidden))
       .executeTakeFirst();
   }
 
   @GenerateSql({ params: [], stream: true })
   streamForStorageTemplateJob() {
-    return this.storageTemplateAssetQuery().where('asset.visibility', '!=', AssetVisibility.Hidden).stream();
+    return this.storageTemplateAssetQuery().where(standaloneAsset).where('asset.visibility', '!=', AssetVisibility.Hidden).stream();
   }
 
   @GenerateSql({ params: [DummyValue.DATE], stream: true })
@@ -439,6 +442,7 @@ export class AssetJobRepository {
   streamForOcrJob(force?: boolean) {
     return this.db
       .selectFrom('asset')
+      .where(standaloneAsset)
       .select(['asset.id'])
       .$if(!force, (qb) =>
         qb

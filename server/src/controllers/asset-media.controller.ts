@@ -105,6 +105,7 @@ export class AssetMediaController {
     @Res() res: Response,
     @Next() next: NextFunction,
   ) {
+    if (auth.session?.hasElevatedPermission) res.header('Cache-Control', 'private, no-store');
     await sendFile(res, next, () => this.service.downloadOriginal(auth, id, dto), this.logger);
   }
 
@@ -126,6 +127,7 @@ export class AssetMediaController {
     @Res() res: Response,
     @Next() next: NextFunction,
   ) {
+    if (auth.session?.hasElevatedPermission) res.header('Cache-Control', 'private, no-store');
     const viewThumbnailRes = await this.service.viewThumbnail(auth, id, dto);
 
     if (viewThumbnailRes instanceof ImmichFileResponse) {
@@ -167,6 +169,7 @@ export class AssetMediaController {
     @Res() res: Response,
     @Next() next: NextFunction,
   ) {
+    if (auth.session?.hasElevatedPermission) res.header('Cache-Control', 'private, no-store');
     await sendFile(res, next, () => this.service.playbackVideo(auth, id), this.logger);
   }
 

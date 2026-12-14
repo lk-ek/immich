@@ -33,6 +33,7 @@ export interface PersonFilterOptions {
 }
 
 export interface PersonSearchOptions extends PersonFilterOptions {
+  unlocked?: boolean;
   partnerIds: string[];
   withHidden: boolean;
   closestFaceAssetId?: string;
@@ -232,6 +233,7 @@ export class PersonRepository {
       .set({ personGroupId: null })
       .from('asset')
       .whereRef('asset_face.assetId', '=', 'asset.id')
+      .where('asset.visibility', '!=', AssetVisibility.Locked)
       .where('asset_face.sourceType', '=', sourceType)
       .$if(!!clusterGroupId, (qb) =>
         qb.innerJoin('user', 'user.id', 'asset.ownerId').where('user.clusterGroupId', '=', clusterGroupId!),
@@ -295,7 +297,7 @@ export class PersonRepository {
   }
 
   async deleteFaces({ sourceType }: DeleteFacesOptions): Promise<void> {
-    await this.db.deleteFrom('asset_face').where('asset_face.sourceType', '=', sourceType).execute();
+    await this.db.deleteFrom('asset_face').where('asset_face.sourceType', '=', sourceType).where('assetVisibility', '!=', AssetVisibility.Locked).execute();
   }
 
   @GenerateSql({
@@ -392,7 +394,17 @@ export class PersonRepository {
   )
   async getAllForUser(pagination: PaginationOptions, userId: string, options: PersonSearchOptions) {
     const ownerIds = anyUuid([userId, ...options.partnerIds]);
-    const groupFaces = visibleFaces
+    const candidates = options.unlocked
+      ? selectFrom('asset_face')
+          .where('asset_face.deletedAt', 'is', null)
+          .where('asset_face.isVisible', '=', true)
+          .where('asset_face.assetDeletedAt', 'is', null)
+          .where((eb) => eb.or([
+            eb('asset_face.assetVisibility', '=', AssetVisibility.Timeline),
+            eb.and([eb('asset_face.assetVisibility', '=', AssetVisibility.Locked), eb('asset_face.ownerId', '=', userId)]),
+          ]))
+      : visibleFaces;
+    const groupFaces = candidates
       .select('asset_face.personGroupId')
       .where('asset_face.personGroupId', 'in', (eb) =>
         eb.selectFrom('person').select('person.personGroupId').where('person.ownerId', '=', userId),
@@ -454,7 +466,12 @@ export class PersonRepository {
           .orderBy('people.isFavorite', 'desc')
           .$if(!!options.closestPersonId || !!options.closestFaceAssetId, (qb) =>
             qb.orderBy((eb) => {
-              const embedding = eb.selectFrom('face_search').select('face_search.embedding');
+              const embedding = eb.selectFrom('face_search').select('face_search.embedding')
+                .innerJoin('asset_face as source', 'source.id', 'face_search.faceId')
+                .where((eb) => eb.or([
+                  eb('source.assetVisibility', '!=', AssetVisibility.Locked),
+                  ...(options.unlocked ? [eb('source.ownerId', '=', userId)] : []),
+                ]));
               return eb(
                 embedding.whereRef('face_search.faceId', '=', 'people.faceAssetId'),
                 '<=>',
@@ -554,15 +571,26 @@ export class PersonRepository {
   }
 
   @GenerateSql({ params: [{ ownerId: DummyValue.UUID, personGroupId: DummyValue.UUID }] })
-  getDataForThumbnailGenerationJob({ ownerId, personGroupId }: PersonId) {
+  getDataForThumbnailGenerationJob(person: PersonId, alternate?: string) {
+    return this.thumbnailData(person, alternate);
+  }
+
+  private thumbnailData({ ownerId, personGroupId }: PersonId, alternate?: string) {
     return this.db
       .selectFrom('person')
-      .innerJoin('asset_face', 'asset_face.id', 'person.faceAssetId')
+      .innerJoin('asset_face', (join) => alternate
+        ? join.on('asset_face.id', '=', alternate).onRef('asset_face.personGroupId', '=', 'person.personGroupId')
+        : join.onRef('asset_face.id', '=', 'person.faceAssetId'))
       .innerJoin('asset', 'asset_face.assetId', 'asset.id')
+      .$if(!!alternate, (qb) => qb.where('asset.ownerId', '=', ownerId)
+        .where('asset.visibility', '=', AssetVisibility.Timeline).where('asset.deletedAt', 'is', null)
+        .where('asset_face.isVisible', '=', true))
       .leftJoin('asset_exif', 'asset_exif.assetId', 'asset.id')
       .select([
         'person.ownerId',
         'person.thumbnailPath',
+        'asset_face.id as sourceFaceId',
+        'asset.updatedAt as sourceUpdatedAt',
         'asset_face.boundingBoxX1 as x1',
         'asset_face.boundingBoxY1 as y1',
         'asset_face.boundingBoxX2 as x2',
@@ -593,9 +621,13 @@ export class PersonRepository {
   }
 
   @GenerateSql({ params: [{ ownerId: DummyValue.UUID, personGroupId: DummyValue.UUID }] })
-  getByGroupId({ ownerId, personGroupId }: PersonId) {
+  getByGroupId({ ownerId, personGroupId }: PersonId, publicOnly = false) {
     return this.db
       .selectFrom('person')
+      .$if(publicOnly, (qb) => qb.where(sql<SqlBool>`(
+        not exists (select from asset_face f where f."personGroupId"=person."personGroupId" and f."assetVisibility"='locked')
+        or exists (select from asset_face f where f."personGroupId"=person."personGroupId"
+          and f."assetVisibility"='timeline' and f."assetDeletedAt" is null and f."deletedAt" is null and f."isVisible"))`))
       .selectAll('person')
       .select(withSharing(ownerId))
       .where('person.personGroupId', '=', personGroupId)
@@ -604,14 +636,21 @@ export class PersonRepository {
   }
 
   @GenerateSql({ params: [{ ownerId: DummyValue.UUID, personGroupId: DummyValue.UUID }] })
-  getForThumbnail({ ownerId, personGroupId }: PersonId) {
+  getForThumbnail({ ownerId, personGroupId }: PersonId, elevated = false) {
     return this.db
       .selectFrom('person_group')
       .select(({ selectFrom }) => [
+        sql<boolean>`exists (select from person p join asset_face f on f.id=p."faceAssetId"
+          join asset a on a.id=f."assetId" where p."personGroupId"=person_group.id
+          and p."ownerId"=${ownerId} and a.visibility='locked')`.as('restricted'),
         // TODO-DANIEL I would've done a left join of person_user and sorted by person.ownerId = ownerId desc.
         // should probably discuss with Mert which approach is more efficient.
         selectFrom('person')
           .select('person.thumbnailPath')
+          .where(sql<SqlBool>`exists (select from asset_face f join asset a on a.id=f."assetId"
+            where f.id=person."faceAssetId" and (a.visibility!='locked' or (${elevated} and a."ownerId"=${ownerId}))
+            and a."deletedAt" is null and f."deletedAt" is null)`)
+          .where('person.thumbnailPath', '!=', '')
           .whereRef('person.personGroupId', '=', 'person_group.id')
           .where('person.ownerId', '=', ownerId)
           .as('thumbnailPath'),
@@ -623,8 +662,10 @@ export class PersonRepository {
               .on('person_user.sharedWithId', '=', ownerId),
           )
           .select('person.thumbnailPath')
-          .whereRef('person.personGroupId', '=', 'person_group.id')
+          .where(sql<SqlBool>`exists (select from asset_face f join asset a on a.id=f."assetId"
+            where f.id=person."faceAssetId" and a.visibility!='locked' and a."deletedAt" is null and f."deletedAt" is null)`)
           .where('person.thumbnailPath', '!=', '')
+          .whereRef('person.personGroupId', '=', 'person_group.id')
           .limit(1)
           .as('sharedThumbnailPath'),
       ])
@@ -642,6 +683,9 @@ export class PersonRepository {
       .where(sql<SqlBool>`f_unaccent("person"."name") %> ${unaccentWithThreshold(personName)}`)
       .orderBy(sql`f_unaccent("person"."name") <->>> f_unaccent(${personName})`)
       .limit(100)
+      .where((eb) => eb.exists(visibleFaces.select('asset_face.id')
+        .where('asset_face.personGroupId', '=', sql<string>`person."personGroupId"`)
+        .where('asset_face.ownerId', '=', userId)))
       .$if(!withHidden, (qb) => qb.where('person.isHidden', '=', false))
       .execute();
   }
@@ -653,6 +697,9 @@ export class PersonRepository {
       .select(['person.personGroupId', 'person.name'])
       .distinctOn((eb) => eb.fn('lower', ['person.name']))
       .where((eb) => eb.and([eb('person.ownerId', '=', userId), eb('person.name', '!=', '')]))
+      .where((eb) => eb.exists(visibleFaces.select('asset_face.id')
+        .where('asset_face.personGroupId', '=', sql<string>`person."personGroupId"`)
+        .where('asset_face.ownerId', '=', userId)))
       .$if(!withHidden, (qb) => qb.where('person.isHidden', '=', false))
       .execute();
   }
@@ -930,10 +977,33 @@ export class PersonRepository {
   }
 
   @GenerateSql({ params: [DummyValue.UUID] })
+  alternateFace(ownerId: string, group: string, embedding?: string) {
+    return this.db.selectFrom('asset_face as f')
+      .innerJoin('asset as a', 'a.id', 'f.assetId')
+      .leftJoin('smart_search as s', 's.assetId', 'a.id')
+      .select('f.id')
+      .where('f.personGroupId', '=', group).where('a.ownerId', '=', ownerId)
+      .where('f.deletedAt', 'is', null).where('f.isVisible', '=', true)
+      .where('a.visibility', '=', AssetVisibility.Timeline).where('a.deletedAt', 'is', null)
+      .where('a.isOffline', '=', false)
+      .where((eb) => eb.exists(eb.selectFrom('asset_file').select('assetId')
+        .whereRef('assetId', '=', 'a.id').where('type', '=', AssetFileType.Preview)))
+      .$if(!!embedding, (qb) => qb.orderBy(sql`s.embedding <=> ${embedding}::halfvec`))
+      .orderBy(sql`(f."boundingBoxX2"-f."boundingBoxX1")::bigint*(f."boundingBoxY2"-f."boundingBoxY1") desc`)
+      .orderBy('f.id').executeTakeFirst();
+  }
+
+  async publishThumbnail(ownerId: string, personGroupId: string, face: string, thumbnailPath: string) {
+    return this.db.updateTable('person').set({ thumbnailPath })
+      .where('ownerId', '=', ownerId).where('personGroupId', '=', personGroupId)
+      .where('faceAssetId', '=', face).returning('thumbnailPath').executeTakeFirst();
+  }
+
   getRandomFace(personGroupId: string) {
     return this.db
       .selectFrom('asset_face')
       .selectAll('asset_face')
+      .where('asset_face.assetVisibility', '=', AssetVisibility.Timeline)
       .where('asset_face.personGroupId', '=', personGroupId)
       .where('asset_face.deletedAt', 'is', null)
       .where('asset_face.isVisible', 'is', true)

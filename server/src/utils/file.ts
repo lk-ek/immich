@@ -73,7 +73,7 @@ export const sendFile = async (
     await access(file.path, constants.R_OK);
 
     const cacheControlHeader = cacheControlHeaders[file.cacheControl];
-    if (cacheControlHeader) {
+    if (cacheControlHeader && !res.hasHeader('Cache-Control')) {
       // set the header to Cache-Control
       res.header('Cache-Control', cacheControlHeader);
     }

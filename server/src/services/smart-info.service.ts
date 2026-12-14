@@ -92,7 +92,7 @@ export class SmartInfoService extends BaseService {
 
     const asset = await this.assetJobRepository.getForClipEncoding(id);
     const previewFile = asset?.files.find((file) => file.isEdited) ?? asset?.files[0];
-    if (!asset || !previewFile) {
+    if (!asset) {
       return JobStatus.Failed;
     }
 
@@ -100,6 +100,7 @@ export class SmartInfoService extends BaseService {
       return JobStatus.Skipped;
     }
 
+    if (!previewFile) return JobStatus.Failed;
     const embedding = await this.machineLearningRepository.encodeImage(previewFile.path, machineLearning.clip);
 
     if (this.databaseRepository.isBusy(DatabaseLock.CLIPDimSize)) {

@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   Headers,
   HttpCode,
   HttpStatus,
@@ -155,8 +156,9 @@ export class PersonController {
     description: 'Retrieve statistics about a specific person.',
     history: new HistoryBuilder().added('v1').beta('v1').stable('v2'),
   })
-  getPersonStatistics(@Auth() auth: AuthDto, @Param() { id }: UUIDParamDto): Promise<PersonStatisticsResponseDto> {
-    return this.service.getStatistics(auth, id);
+  @Header('Cache-Control', 'private, no-store')
+  getPersonStatistics(@Auth() auth: AuthDto, @Param() { id }: UUIDParamDto, @Headers('x-immich-include-locked') mode?: string): Promise<PersonStatisticsResponseDto> {
+    return this.service.getStatistics(auth, id, mode === '1');
   }
 
   @Get(':id/thumbnail')

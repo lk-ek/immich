@@ -168,6 +168,17 @@ const visibleFaces = selectFrom('asset_face')
   .where('asset_face.assetVisibility', '=', sql.lit(AssetVisibility.Timeline))
   .where('asset_face.assetDeletedAt', 'is', null);
 
+const libraryFaces = (userId: string, unlocked = false) => unlocked
+      ? selectFrom('asset_face')
+          .where('asset_face.deletedAt', 'is', null)
+          .where('asset_face.isVisible', '=', true)
+          .where('asset_face.assetDeletedAt', 'is', null)
+          .where((eb) => eb.or([
+            eb('asset_face.assetVisibility', '=', AssetVisibility.Timeline),
+            eb.and([eb('asset_face.assetVisibility', '=', AssetVisibility.Locked), eb('asset_face.ownerId', '=', userId)]),
+          ]))
+      : visibleFaces;
+
 const withPerson = ({ viewingUserId }: WithPersonOptions) => {
   return (eb: ExpressionBuilder<DB, 'asset_face'>) =>
     jsonObjectFrom(
@@ -401,16 +412,7 @@ export class PersonRepository {
   )
   async getAllForUser(pagination: PaginationOptions, userId: string, options: PersonSearchOptions) {
     const ownerIds = anyUuid([userId, ...options.partnerIds]);
-    const candidates = options.unlocked
-      ? selectFrom('asset_face')
-          .where('asset_face.deletedAt', 'is', null)
-          .where('asset_face.isVisible', '=', true)
-          .where('asset_face.assetDeletedAt', 'is', null)
-          .where((eb) => eb.or([
-            eb('asset_face.assetVisibility', '=', AssetVisibility.Timeline),
-            eb.and([eb('asset_face.assetVisibility', '=', AssetVisibility.Locked), eb('asset_face.ownerId', '=', userId)]),
-          ]))
-      : visibleFaces;
+    const candidates = libraryFaces(userId, options.unlocked);
     const groupFaces = candidates
       .select('asset_face.personGroupId')
       .where('asset_face.personGroupId', 'in', (eb) =>
@@ -715,10 +717,10 @@ export class PersonRepository {
   @GenerateSql({ params: [DummyValue.UUID, { ownerId: DummyValue.UUID, partnerIds: [DummyValue.UUID] }] })
   getStatistics(
     personGroupId: string,
-    { ownerId, partnerIds }: { ownerId: string; partnerIds: string[] },
+    { ownerId, partnerIds, unlocked }: { ownerId: string; partnerIds: string[]; unlocked?: boolean },
   ): Promise<PersonStatistics> {
     const ownerIds = anyUuid([ownerId, ...partnerIds]);
-    const groupFaces = visibleFaces.select('asset_face.assetId').where('asset_face.personGroupId', '=', personGroupId);
+    const groupFaces = libraryFaces(ownerId, unlocked).select('asset_face.assetId').where('asset_face.personGroupId', '=', personGroupId);
     return this.db
       .selectFrom(
         groupFaces

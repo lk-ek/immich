@@ -1,3 +1,4 @@
+import { privateSession } from '#lib/managers/private-session.svelte.ts';
 import { MediaType, QueryType, validQueryTypes } from '#lib/constants.ts';
 import { Route } from '#lib/route.ts';
 import type { SearchFilter } from '#lib/types.ts';
@@ -86,7 +87,7 @@ class SearchManager {
       display: {
         includeLocked: 'includeLocked' in searchQuery && searchQuery.includeLocked === 'only'
           ? 'only'
-          : 'includeLocked' in searchQuery && searchQuery.includeLocked === true,
+          : 'includeLocked' in searchQuery ? searchQuery.includeLocked === true : privateSession.library,
         isArchive: searchQuery.visibility === AssetVisibility.Archive,
         isFavorite: searchQuery.isFavorite ?? false,
         isNotInAlbum: 'isNotInAlbum' in searchQuery && (searchQuery.isNotInAlbum ?? false),
@@ -130,7 +131,7 @@ class SearchManager {
       takenBefore: this.filter.date.takenBefore
         ? asLocalTimeISO(this.filter.date.takenBefore.endOf('day') as DateTime<true>)
         : undefined,
-      includeLocked: this.filter.display.includeLocked || undefined,
+      includeLocked: this.filter.display.includeLocked || (privateSession.library ? false : undefined),
       visibility: this.filter.display.isArchive ? AssetVisibility.Archive : undefined,
       isFavorite: this.filter.display.isFavorite || undefined,
       isNotInAlbum: this.filter.display.isNotInAlbum || undefined,

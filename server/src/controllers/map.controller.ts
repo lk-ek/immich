@@ -1,4 +1,4 @@
-import { Controller, Get, HttpCode, HttpStatus, Query } from '@nestjs/common';
+import { Controller, Header, Headers, Get, HttpCode, HttpStatus, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Endpoint, HistoryBuilder } from 'src/decorators.js';
 import type { AuthDto } from 'src/dtos/auth.dto.js';
@@ -24,8 +24,9 @@ export class MapController {
     description: 'Retrieve a list of latitude and longitude coordinates for every asset with location data.',
     history: new HistoryBuilder().added('v1').beta('v1').stable('v2'),
   })
-  getMapMarkers(@Auth() auth: AuthDto, @Query() options: MapMarkerDto): Promise<MapMarkerResponseDto[]> {
-    return this.service.getMapMarkers(auth, options);
+  @Header('Cache-Control', 'private, no-store')
+  getMapMarkers(@Auth() auth: AuthDto, @Query() options: MapMarkerDto, @Headers('x-immich-include-locked') mode?: string): Promise<MapMarkerResponseDto[]> {
+    return this.service.getMapMarkers(auth, options, mode === '1');
   }
 
   @Get('reverse-geocode')

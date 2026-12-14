@@ -17,6 +17,7 @@
     mdiCheckCircle,
     mdiFileGifBox,
     mdiHeart,
+    mdiLockOutline,
     mdiMagnifyPlusOutline,
     mdiMotionPauseOutline,
     mdiMotionPlayOutline,
@@ -316,6 +317,12 @@
               { 'rounded-xl group-focus-visible:rounded-lg': selected },
             ]}
           ></div>
+        {/if}
+
+        {#if asset.visibility === AssetVisibility.Locked}
+          <div class="pointer-events-none absolute end-2 bottom-2 z-2 rounded-full bg-black/70 p-1 text-amber-300">
+            <Icon icon={mdiLockOutline} size="18" />
+          </div>
         {/if}
 
         <!-- Favorite asset star -->

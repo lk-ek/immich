@@ -14,10 +14,15 @@
   import { getGlobalActions } from '#lib/services/app.service.ts';
   import { mediaQueryManager } from '#lib/stores/media-query-manager.svelte.ts';
   import { sidebarStore } from '#lib/stores/sidebar.svelte.ts';
-  import { ActionButton, Button, IconButton, Logo } from '@immich/ui';
+  import { ActionButton, Button, Icon, IconButton, Logo } from '@immich/ui';
   import { mdiBellBadge, mdiBellOutline, mdiMagnify, mdiMenu, mdiTrayArrowUp } from '@mdi/js';
   import { t } from 'svelte-i18n';
   import { page } from '$app/state';
+  import { privateSession, setPrivateLibrary } from '#lib/managers/private-session.svelte.ts';
+  import { getAuthStatus, lockAuthSession } from '@immich/sdk';
+  import { mdiLockOpenVariantOutline, mdiLockOutline } from '@mdi/js';
+  import { goto } from '$app/navigation';
+  import { eventManager } from '#lib/managers/event-manager.svelte.ts';
   import ThemeButton from '../ThemeButton.svelte';
   import UserAvatar from '../UserAvatar.svelte';
   import AccountInfoPanel from './AccountInfoPanel.svelte';
@@ -29,6 +34,33 @@
   };
 
   let { onUploadClick, noBorder = false }: Props = $props();
+
+  let switching = $state(false);
+  async function toggleLibrary() {
+    if (switching) return;
+    switching = true;
+    try {
+      if (privateSession.library) {
+        document.documentElement.style.visibility = 'hidden';
+        try {
+          await lockAuthSession({ signal: AbortSignal.timeout(5000) });
+        } finally {
+          eventManager.emit('SessionLocked');
+        }
+        return;
+      }
+      const status = await getAuthStatus();
+      if (status.isElevated && status.pinCode) {
+        setPrivateLibrary(true);
+        location.reload();
+      } else {
+        const target = Route.pinPrompt({ continue: page.url.pathname + page.url.search });
+        await goto(target + '&privateLibrary=1');
+      }
+    } finally {
+      switching = false;
+    }
+  }
 
   let shouldShowAccountInfoPanel = $state(false);
   let shouldShowNotificationPanel = $state(false);
@@ -115,6 +147,21 @@
           />
         {/if}
 
+        {#if !authManager.isSharedLink && page.route.id?.startsWith('/(user)')}
+          <button
+            type="button"
+            class="rounded-full p-2"
+            class:bg-amber-500={privateSession.library}
+            class:text-black={privateSession.library}
+            aria-pressed={privateSession.library}
+            aria-label={$t('private_library_mode')}
+            title={privateSession.library ? $t('lock') : $t('private_library_mode')}
+            onclick={toggleLibrary}
+            disabled={switching}
+          >
+            <Icon icon={privateSession.library ? mdiLockOpenVariantOutline : mdiLockOutline} size="24" />
+          </button>
+        {/if}
         <ThemeButton />
 
         <div

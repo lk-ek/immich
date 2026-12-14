@@ -1,3 +1,4 @@
+import { libraryVisibility, regularAlbums, searchAlbums } from 'src/utils/database.js';
 import { Injectable } from '@nestjs/common';
 import { Expression, Insertable, Kysely, NotNull, SqlBool, sql } from 'kysely';
 import { InjectKysely } from 'nestjs-kysely';
@@ -15,6 +16,7 @@ import { GeodataPlacesTable } from 'src/schema/tables/geodata-places.table.js';
 import { NaturalEarthCountriesTable } from 'src/schema/tables/natural-earth-countries.table.js';
 
 export interface MapMarkerSearchOptions {
+  privateOwner?: string;
   isArchived?: boolean;
   isFavorite?: boolean;
   fileCreatedBefore?: Date;
@@ -77,9 +79,10 @@ export class MapRepository {
   }
 
   @GenerateSql({ params: [DummyValue.UUID] })
-  getAlbumMapMarkers(albumId: string) {
+  getAlbumMapMarkers(albumId: string, owner?: string) {
     return this.mapMarkersQuery()
-      .innerJoin('album_asset', 'asset.id', 'album_asset.assetId')
+      .innerJoin(owner ? searchAlbums : regularAlbums, 'asset.id', 'album_asset.assetId')
+      .$if(!!owner, (qb) => qb.where(libraryVisibility(owner!, false)))
       .where('album_asset.albumId', '=', albumId)
       .execute();
   }
@@ -89,10 +92,14 @@ export class MapRepository {
     authUserId: string,
     ownerIds: string[],
     albumIds: string[],
-    { isArchived, isFavorite, fileCreatedAfter, fileCreatedBefore }: MapMarkerSearchOptions = {},
+    { isArchived, isFavorite, fileCreatedAfter, fileCreatedBefore, privateOwner }: MapMarkerSearchOptions = {},
   ) {
     return this.mapMarkersQuery()
-      .$if(isArchived === true, (qb) =>
+      .$if(!!privateOwner, (qb) => qb.where((eb) => eb.or([
+        libraryVisibility(authUserId, true),
+        ...(isArchived ? [eb.and([eb('asset.ownerId', '=', authUserId), eb('asset.visibility', '=', AssetVisibility.Archive)])] : []),
+      ])))
+      .$if(!privateOwner && isArchived === true, (qb) =>
         qb.where((eb) =>
           eb.or([
             eb('asset.visibility', '=', AssetVisibility.Timeline),
@@ -100,7 +107,7 @@ export class MapRepository {
           ]),
         ),
       )
-      .$if(isArchived === false || isArchived === undefined, (qb) =>
+      .$if(!privateOwner && !isArchived, (qb) =>
         qb.where('asset.visibility', '=', AssetVisibility.Timeline),
       )
       .$if(isFavorite !== undefined, (q) => q.where('isFavorite', '=', isFavorite!))

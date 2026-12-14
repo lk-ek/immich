@@ -1,3 +1,4 @@
+import { privateLibraryOwner } from 'src/utils/access.js';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { AuthDto, isMetadataHidden } from 'src/dtos/auth.dto.js';
 import { TimeBucketAssetDto, TimeBucketDto, TimeBucketsResponseDto } from 'src/dtos/time-bucket.dto.js';
@@ -9,23 +10,23 @@ import { getMyPartnerIds } from 'src/utils/asset.util.js';
 
 @Injectable()
 export class TimelineService extends BaseService {
-  async getTimeBuckets(auth: AuthDto, dto: TimeBucketDto): Promise<TimeBucketsResponseDto[]> {
+  async getTimeBuckets(auth: AuthDto, dto: TimeBucketDto, requested = false): Promise<TimeBucketsResponseDto[]> {
     await this.timeBucketChecks(auth, dto);
-    const timeBucketOptions = await this.buildTimeBucketOptions(auth, dto);
+    const timeBucketOptions = await this.buildTimeBucketOptions(auth, dto, requested);
     return await this.assetRepository.getTimeBuckets(timeBucketOptions, auth);
   }
 
   // pre-jsonified response
-  async getTimeBucket(auth: AuthDto, dto: TimeBucketAssetDto): Promise<string> {
+  async getTimeBucket(auth: AuthDto, dto: TimeBucketAssetDto, requested = false): Promise<string> {
     await this.timeBucketChecks(auth, dto);
-    const timeBucketOptions = await this.buildTimeBucketOptions(auth, { ...dto });
+    const timeBucketOptions = await this.buildTimeBucketOptions(auth, { ...dto }, requested);
 
     // TODO: use id cursor for pagination
     const bucket = await this.assetRepository.getTimeBucket(dto.timeBucket, timeBucketOptions, auth);
     return bucket.assets;
   }
 
-  private async buildTimeBucketOptions(auth: AuthDto, dto: TimeBucketDto): Promise<TimeBucketOptions> {
+  private async buildTimeBucketOptions(auth: AuthDto, dto: TimeBucketDto, requested: boolean): Promise<TimeBucketOptions> {
     const { userId, ...options } = dto;
     let userIds: string[] | undefined;
 
@@ -41,6 +42,11 @@ export class TimelineService extends BaseService {
       }
     }
 
+    const owner = privateLibraryOwner(auth, requested);
+    if (owner && (!userId || userId === owner) && !dto.isTrashed &&
+        (!dto.visibility || dto.visibility === AssetVisibility.Timeline)) {
+      return { ...options, userIds, privateOwner: owner };
+    }
     return { ...options, userIds };
   }
 

@@ -1,3 +1,4 @@
+import { privateLibraryOwner } from 'src/utils/access.js';
 import { Injectable } from '@nestjs/common';
 import { AuthDto } from 'src/dtos/auth.dto.js';
 import { MapMarkerDto, MapMarkerResponseDto, MapReverseGeocodeDto } from 'src/dtos/map.dto.js';
@@ -6,7 +7,7 @@ import { getMyPartnerIds } from 'src/utils/asset.util.js';
 
 @Injectable()
 export class MapService extends BaseService {
-  async getMapMarkers(auth: AuthDto, options: MapMarkerDto): Promise<MapMarkerResponseDto[]> {
+  async getMapMarkers(auth: AuthDto, options: MapMarkerDto, requested = false): Promise<MapMarkerResponseDto[]> {
     const userIds = [auth.user.id];
     if (options.withPartners) {
       const partnerIds = await getMyPartnerIds({ userId: auth.user.id, repository: this.partnerRepository });
@@ -15,7 +16,8 @@ export class MapService extends BaseService {
 
     const albumIds = options.withSharedAlbums ? await this.albumRepository.getAllIds(auth.user.id) : [];
 
-    return this.mapRepository.getMapMarkers(auth.user.id, userIds, albumIds, options);
+    const owner = privateLibraryOwner(auth, requested);
+    return this.mapRepository.getMapMarkers(auth.user.id, userIds, albumIds, owner ? { ...options, privateOwner: owner } : options);
   }
 
   async reverseGeocode(dto: MapReverseGeocodeDto) {

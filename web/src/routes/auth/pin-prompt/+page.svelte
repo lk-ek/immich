@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { setPrivateLibrary } from '#lib/managers/private-session.svelte.ts';
+  import { page } from '$app/state';
   import AuthPageLayout from '#lib/components/layouts/AuthPageLayout.svelte';
   import PinCodeCreateForm from '#lib/components/user-settings-page/PinCodeCreateForm.svelte';
   import { getAuthStatusQuery, unlockAuthSessionMutation } from '#lib/queries/auth.query.ts';
@@ -26,6 +28,11 @@
   const handleUnlockSession = (code: string) =>
     executeMutation(unlockAuthSessionMutation, [{ sessionUnlockDto: { pinCode: code } }], {
       onSuccess: () => {
+        if (page.url.searchParams.get('privateLibrary') === '1') {
+          setPrivateLibrary(true);
+          location.replace(String(data.continueUrl));
+          return;
+        }
         isVerified = true;
         setTimeout(() => void goto(data.continueUrl), 1000);
       },

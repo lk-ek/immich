@@ -9,7 +9,9 @@
   import { assetViewerManager } from '#lib/managers/asset-viewer-manager.svelte.ts';
   import { authManager } from '#lib/managers/auth-manager.svelte.ts';
   import { getAssetInfoQuery } from '#lib/queries/asset.query.ts';
-  import { createPreloadedQuery, queryClient } from '#lib/queries/client.ts';
+  import { memoryManager } from '#lib/managers/memory-manager.svelte.ts';
+  import { searchMemoriesQuery } from '#lib/queries/memory.query.ts';
+  import { createQuery, queryClient } from '#lib/queries/client.ts';
   import { getAllPeopleQuery } from '#lib/queries/person.query.ts';
   import { getExploreDataQuery } from '#lib/queries/search.query.ts';
   import { Route } from '#lib/route.ts';
@@ -28,10 +30,17 @@
   let { data }: Props = $props();
 
   const queries = {
-    explore: createPreloadedQuery(getExploreDataQuery),
-    people: createPreloadedQuery(() => getAllPeopleQuery({ withHidden: false })),
+    explore: createQuery(() => ({ ...getExploreDataQuery(), staleTime: 0 })),
+    people: createQuery(() => ({ ...getAllPeopleQuery({ withHidden: false }), staleTime: 0 })),
+    memories: createQuery(() => ({ ...searchMemoriesQuery(memoryManager.filters), staleTime: 0 })),
   };
-  const explore = $derived(queries.explore.data);
+  const sections = $derived([
+    { title: $t('people'), query: queries.people },
+    { title: $t('memories'), query: queries.memories },
+    { title: $t('places') + ' / ' + $t('recently_added'), query: queries.explore },
+  ]);
+  const settled = $derived(sections.every(({ query }) => query.isSuccess));
+  const explore = $derived(queries.explore.data ?? []);
 
   const getFieldItems = (field: string) => {
     const targetField = explore.find((item) => item.fieldName === field);
@@ -40,11 +49,11 @@
 
   let places = $derived(getFieldItems('exifInfo.city'));
   let recents = $derived(
-    getFieldItems('createdAt').sort((a, b) => new Date(b.value).getTime() - new Date(a.value).getTime()),
+    [...getFieldItems('createdAt')].sort((a, b) => new Date(b.value).getTime() - new Date(a.value).getTime()),
   );
-  const people = $derived(queries.people.data.people);
+  const people = $derived(queries.people.data?.people ?? []);
   let memories = $derived(
-    data.memories.map((memory) => ({
+    (queries.memories.data ?? []).filter((memory) => memory.assets?.[0]?.id).map((memory) => ({
       id: memory.id,
       title: $memoryLaneTitle(memory),
       href: Route.viewMemory({ id: memory.id, assetId: memory.assets[0].id }),
@@ -54,7 +63,7 @@
     })),
   );
 
-  const hasPeople = $derived(queries.people.data.total > 0);
+  const hasPeople = $derived(people.length > 0);
 
   const onViewAsset = async (id: string) => {
     const asset = await queryClient.query(getAssetInfoQuery({ ...authManager.params, id }));
@@ -67,6 +76,16 @@
 </script>
 
 <UserPageLayout title={data.meta.title}>
+  {#each sections as section}
+    {#if section.query.isError}
+      <p role="alert" class="my-3">
+        {section.title}: {$t('errors.something_went_wrong')}
+        <button type="button" class="ms-2 underline" onclick={() => void section.query.refetch()}>
+          {$t('retry')}
+        </button>
+      </p>
+    {/if}
+  {/each}
   {#if hasPeople}
     <div class="mt-2 mb-6">
       <div class="flex justify-between">
@@ -187,7 +206,7 @@
     </div>
   {/if}
 
-  {#if !hasPeople && places.length === 0 && recents.length === 0}
+  {#if settled && memories.length === 0 && !hasPeople && places.length === 0 && recents.length === 0}
     <EmptyPlaceholder text={$t('no_explore_results_message')} class="mx-auto mt-10" />
   {/if}
 </UserPageLayout>

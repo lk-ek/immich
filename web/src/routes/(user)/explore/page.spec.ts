@@ -62,3 +62,12 @@ test('lists people without asking for hidden ones', async ({ data, router, rende
   await expect.element(app.explore.person('Alice')).toBeVisible();
   expect(api.getAllPeople).toHaveBeenCalledWith({ params: { withHidden: false } });
 });
+
+test('keeps people visible when Explore data fails', async ({ data, router, render, settle, app, api }) => {
+  data.addPeople(factory.person({ name: 'Alice' }));
+  api.on({ getExploreData: () => ({ status: 500, json: { message: 'Unavailable' } }) });
+  await router.goto(Route.explore());
+  await render(Page, load);
+  await settle();
+  await expect.element(app.explore.person('Alice')).toBeVisible();
+});

@@ -1,4 +1,4 @@
-import { privateLibraryOwner } from 'src/utils/access.js';
+import { privateLibraryOwner } from 'src/utils/private-access.js';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import {
   AddUsersDto,

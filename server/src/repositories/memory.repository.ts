@@ -17,11 +17,9 @@ import { type YearMonthDay } from 'src/repositories/asset.repository.js';
 import { DB } from 'src/schema/index.js';
 import { MemoryTable } from 'src/schema/tables/memory.table.js';
 import type { IBulkAsset } from 'src/types.js';
-import { standaloneAsset } from 'src/utils/database.js';
+import { memoryVisible } from 'src/utils/private-visibility.js';
 import { asLocalTime } from 'src/utils/date.js';
 
-const memoryVisible = (unlocked: boolean) => sql<import('kysely').SqlBool>`(asset.visibility='timeline'
-  or (${unlocked} and asset.visibility='locked' and asset."ownerId"=memory."ownerId" and ${standaloneAsset}))`;
 
 const asMakeDate = (eb: ExpressionBuilder<DB, 'asset'>, { year, month, day }: YearMonthDay) =>
   eb.fn('make_date', [sql`${year}::int`, sql`${month}::int`, sql`${day}::int`]);

@@ -1,7 +1,7 @@
 import { AuthDto } from 'src/dtos/auth.dto.js';
 import { SearchFilter, SearchFilterBranch } from 'src/dtos/search.dto.js';
 import { AssetVisibility } from 'src/enum.js';
-import { requireElevatedPermission } from 'src/utils/access.js';
+import { privateLibraryOwner } from 'src/utils/private-access.js';
 
 type EnumField = 'type' | 'visibility';
 type EnumOperator = keyof NonNullable<SearchFilterBranch[EnumField]>;
@@ -41,12 +41,9 @@ Keeps locked assets out of search results unless the session is elevated: a filt
 them is rejected with 401, and any other filter gets `visibility != locked` ANDed in.
 */
 export const applyLockedVisibilityPolicy = (auth: AuthDto, filter: SearchFilter): SearchFilter => {
-  if (auth.session?.hasElevatedPermission) {
-    return filter;
-  }
-
   if (decidingConditions(filter, 'visibility').some((condition) => canMatch(condition, AssetVisibility.Locked))) {
-    requireElevatedPermission(auth);
+    privateLibraryOwner(auth, true);
+    return filter;
   }
 
   if (filter.visibility !== undefined) {

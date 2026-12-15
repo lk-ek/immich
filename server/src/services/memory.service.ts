@@ -1,3 +1,4 @@
+import { canViewPrivate } from 'src/utils/private-access.js';
 import { Injectable } from '@nestjs/common';
 import { shuffle } from 'lodash-es';
 import { DateTime } from 'luxon';
@@ -152,24 +153,20 @@ export class MemoryService extends BaseService {
     await this.memoryRepository.cleanup();
   }
 
-  private unlocked(auth: AuthDto) {
-    return !!auth.session?.hasElevatedPermission && !auth.apiKey && !auth.sharedLink;
-  }
-
   async search(auth: AuthDto, dto: MemorySearchDto, requested = false) {
-    const memories = await this.memoryRepository.search(auth.user.id, dto, requested && this.unlocked(auth));
+    const memories = await this.memoryRepository.search(auth.user.id, dto, requested && canViewPrivate(auth));
     return memories
       .filter((memory: Memory) => memory.assets && memory.assets.length > 0)
       .map((memory: Memory) => mapMemory(memory, auth));
   }
 
   statistics(auth: AuthDto, dto: MemorySearchDto, requested = false) {
-    return this.memoryRepository.statistics(auth.user.id, dto, requested && this.unlocked(auth));
+    return this.memoryRepository.statistics(auth.user.id, dto, requested && canViewPrivate(auth));
   }
 
   async get(auth: AuthDto, id: string, requested = false): Promise<MemoryResponseDto> {
     await this.requireAccess({ auth, permission: Permission.MemoryRead, ids: [id] });
-    const memory = await this.findOrFail(id, requested && this.unlocked(auth));
+    const memory = await this.findOrFail(id, requested && canViewPrivate(auth));
     return mapMemory(memory, auth);
   }
 

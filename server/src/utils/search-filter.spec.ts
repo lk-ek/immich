@@ -9,6 +9,10 @@ const elevatedAuth = () => AuthFactory.from().session({ hasElevatedPermission: t
 const unelevatedAuth = () => AuthFactory.from().session().build();
 
 describe(applyLockedVisibilityPolicy.name, () => {
+  it('keeps an unscoped search public even after PIN entry', () => {
+    expect(applyLockedVisibilityPolicy(elevatedAuth(), {})).toEqual({ visibility: { ne: AssetVisibility.Locked } });
+  });
+
   it('should let an elevated session query locked assets', () => {
     const filter = { visibility: { eq: AssetVisibility.Locked } };
     expect(applyLockedVisibilityPolicy(elevatedAuth(), filter)).toBe(filter);

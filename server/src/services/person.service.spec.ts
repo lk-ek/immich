@@ -183,6 +183,24 @@ describe(PersonService.name, () => {
       mocks.storage.checkFileExists.mockResolvedValue(true);
     });
 
+    it('never restores a restricted preferred or shared thumbnail outside private mode', async () => {
+      const auth = AuthFactory.from().session({ hasElevatedPermission: true }).build();
+      const key = { ownerId: auth.user.id, personGroupId: newUuid() };
+      mocks.access.person.checkAccess.mockResolvedValue(new Set([key]));
+      mocks.person.getForThumbnail.mockResolvedValue({
+        restricted: true, thumbnailPath: null, sharedThumbnailPath: 'shared.jpg',
+      });
+      mocks.person.alternateFace.mockResolvedValue(undefined);
+      await expect(sut.getThumbnail(auth, key.personGroupId)).rejects.toBeInstanceOf(NotFoundException);
+      expect(mocks.person.getDataForThumbnailGenerationJob).not.toHaveBeenCalled();
+      expect(mocks.storage.checkFileExists).not.toHaveBeenCalledWith('shared.jpg');
+      mocks.person.getForThumbnail.mockResolvedValue({
+        restricted: true, thumbnailPath: 'preferred.jpg', sharedThumbnailPath: null,
+      });
+      await expect(sut.getThumbnail(auth, key.personGroupId, true)).resolves.toMatchObject({ path: 'preferred.jpg' });
+      expect(mocks.person.getForThumbnail).toHaveBeenLastCalledWith(key, true);
+    });
+
     it('tries visible faces when the preferred file is missing', async () => {
       const auth = AuthFactory.create();
       const person = PersonFactory.create();

@@ -1,3 +1,4 @@
+import { privateLibraryOwner } from 'src/utils/private-access.js';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { LRUMap } from 'mnemonist';
 import { AssetMapOptions, AssetResponseDto, MapAsset, mapAsset } from 'src/dtos/asset-response.dto.js';
@@ -26,7 +27,6 @@ import {
 import { AssetOrder, AssetVisibility, Permission } from 'src/enum.js';
 import { AssetSearchScope } from 'src/repositories/search.repository.js';
 import { BaseService } from 'src/services/base.service.js';
-import { requireElevatedPermission } from 'src/utils/access.js';
 import { getMyPartnerIds } from 'src/utils/asset.util.js';
 import { isSmartSearchEnabled } from 'src/utils/misc.js';
 import {
@@ -36,6 +36,13 @@ import {
   encodeSmartCursor,
 } from 'src/utils/search-cursor.js';
 import { applyLockedVisibilityPolicy, collectFilterIds } from 'src/utils/search-filter.js';
+
+function requirePrivateSearch(auth: AuthDto, dto: MetadataSearchDto | SmartSearchDto) {
+  privateLibraryOwner(auth, true);
+  if (isNewShapeRequest(dto) || (dto.visibility !== AssetVisibility.Timeline && dto.visibility !== AssetVisibility.Archive)) {
+    throw new BadRequestException('Expected an authenticated timeline or archive search');
+  }
+}
 
 @Injectable()
 export class SearchService extends BaseService {
@@ -59,14 +66,18 @@ export class SearchService extends BaseService {
       cities.items.map(({ data }) => data),
       auth.user.id,
     );
-    const cityItems = cityAssets.map((asset) => ({ value: asset.exifInfo!.city!, data: mapAsset(asset, { auth }) }));
+    const cityItems = cityAssets.flatMap((asset) =>
+      asset.visibility === AssetVisibility.Timeline && asset.exifInfo?.city
+        ? [{ value: asset.exifInfo.city, data: mapAsset(asset, { auth }) }]
+        : [],
+    );
 
     const recents = await this.assetRepository.getRecentlyCreatedAssetIds(auth.user.id, options.maxFields);
     const recentAssets = await this.assetRepository.getByIdsWithAllRelationsButStacks(
       recents.items.map((item) => item.data),
       auth.user.id,
     );
-    const recentItems = recentAssets.map((asset) => ({
+    const recentItems = recentAssets.filter((asset) => asset.visibility === AssetVisibility.Timeline).map((asset) => ({
       value: asset.createdAt.toISOString(),
       data: mapAsset(asset, { auth }),
     }));
@@ -79,22 +90,14 @@ export class SearchService extends BaseService {
 
   async searchMetadata(auth: AuthDto, dto: MetadataSearchDto, includeLocked = false): Promise<SearchResponseDto> {
     if (includeLocked) {
-      requireElevatedPermission(auth);
-      if (
-        auth.sharedLink ||
-        auth.apiKey ||
-        isNewShapeRequest(dto) ||
-        (dto.visibility !== AssetVisibility.Timeline && dto.visibility !== AssetVisibility.Archive)
-      ) {
-        throw new BadRequestException('Expected an authenticated timeline or archive search');
-      }
+      requirePrivateSearch(auth, dto);
     }
     if (isNewShapeRequest(dto)) {
       return this.searchMetadataV3(auth, dto);
     }
 
     if (dto.visibility === AssetVisibility.Locked) {
-      requireElevatedPermission(auth);
+      privateLibraryOwner(auth, true);
     }
 
     let checksum: Buffer | undefined;
@@ -121,7 +124,7 @@ export class SearchService extends BaseService {
         ...dto,
         ...(includeLocked ? { includeLocked: true } : {}),
         checksum,
-        visibility: dto.visibility ?? (auth.session?.hasElevatedPermission ? undefined : 'not-locked'),
+        visibility: dto.visibility ?? 'not-locked',
         userIds,
         viewingUserId: auth.user.id,
         orderDirection: dto.order ?? AssetOrder.Desc,
@@ -138,12 +141,12 @@ export class SearchService extends BaseService {
 
     const userIds = await this.getUserIdsToSearch(auth, dto.visibility);
     if (dto.visibility === AssetVisibility.Locked) {
-      requireElevatedPermission(auth);
+      privateLibraryOwner(auth, true);
     }
 
     return await this.searchRepository.searchStatistics({
       ...dto,
-      visibility: dto.visibility ?? (auth.session?.hasElevatedPermission ? undefined : 'not-locked'),
+      visibility: dto.visibility ?? 'not-locked',
       userIds,
       viewingUserId: auth.user.id,
     });
@@ -155,13 +158,13 @@ export class SearchService extends BaseService {
     }
 
     if (dto.visibility === AssetVisibility.Locked) {
-      requireElevatedPermission(auth);
+      privateLibraryOwner(auth, true);
     }
 
     const userIds = await this.getUserIdsToSearch(auth, dto.visibility);
     const items = await this.searchRepository.searchRandom(dto.size, {
       ...dto,
-      visibility: dto.visibility ?? (auth.session?.hasElevatedPermission ? undefined : 'not-locked'),
+      visibility: dto.visibility ?? 'not-locked',
       userIds,
       viewingUserId: auth.user.id,
     });
@@ -170,13 +173,13 @@ export class SearchService extends BaseService {
 
   async searchLargeAssets(auth: AuthDto, dto: LargeAssetSearchDto): Promise<AssetResponseDto[]> {
     if (dto.visibility === AssetVisibility.Locked) {
-      requireElevatedPermission(auth);
+      privateLibraryOwner(auth, true);
     }
 
     const userIds = await this.getUserIdsToSearch(auth, dto.visibility);
     const items = await this.searchRepository.searchLargeAssets(dto.size, {
       ...dto,
-      visibility: dto.visibility ?? (auth.session?.hasElevatedPermission ? undefined : 'not-locked'),
+      visibility: dto.visibility ?? 'not-locked',
       userIds,
       viewingUserId: auth.user.id,
     });
@@ -185,22 +188,14 @@ export class SearchService extends BaseService {
 
   async searchSmart(auth: AuthDto, dto: SmartSearchDto, includeLocked = false): Promise<SearchResponseDto> {
     if (includeLocked) {
-      requireElevatedPermission(auth);
-      if (
-        auth.sharedLink ||
-        auth.apiKey ||
-        isNewShapeRequest(dto) ||
-        (dto.visibility !== AssetVisibility.Timeline && dto.visibility !== AssetVisibility.Archive)
-      ) {
-        throw new BadRequestException('Expected an authenticated timeline or archive search');
-      }
+      requirePrivateSearch(auth, dto);
     }
     if (isNewShapeRequest(dto)) {
       return this.searchSmartV3(auth, dto);
     }
 
     if (dto.visibility === AssetVisibility.Locked) {
-      requireElevatedPermission(auth);
+      privateLibraryOwner(auth, true);
     }
 
     const { machineLearning } = await this.getConfig({ withCache: false });
@@ -220,7 +215,7 @@ export class SearchService extends BaseService {
         userIds: await userIds,
         viewingUserId: auth.user.id,
         embedding,
-        visibility: dto.visibility ?? (auth.session?.hasElevatedPermission ? undefined : 'not-locked'),
+        visibility: dto.visibility ?? 'not-locked',
       },
     );
 

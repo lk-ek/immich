@@ -1,3 +1,5 @@
+import { savedMemberships } from 'src/repositories/private-library.repository.js';
+import { asUuid, dummy, withDefaultVisibility } from 'src/utils/database.js';
 import { Injectable } from '@nestjs/common';
 import { sql, type ExpressionBuilder, type Insertable, type Kysely, type Updateable } from 'kysely';
 import { jsonArrayFrom, jsonObjectFrom } from 'kysely/helpers/postgres';
@@ -8,7 +10,7 @@ import { AlbumUserCreateDto, MapAlbumDto } from 'src/dtos/album.dto.js';
 import { AlbumUserRole } from 'src/enum.js';
 import { DB } from 'src/schema/index.js';
 import { AlbumTable } from 'src/schema/tables/album.table.js';
-import { asUuid, dummy, libraryVisibility, regularAlbums, searchAlbums, withDefaultVisibility } from 'src/utils/database.js';
+import { libraryVisibility, regularAlbums, searchAlbums } from 'src/utils/private-visibility.js';
 
 export interface AlbumAssetCount {
   albumId: string;
@@ -69,18 +71,8 @@ export class AlbumRepository {
     return rows[0];
   }
 
-  async savedMemberships(owner: string, albums: string[], ids: string[]) {
-    const { rows } = await sql<{ asset: string }>`
-      SELECT m.asset FROM immich_private_membership m
-      JOIN asset a ON a.id=m.asset
-      JOIN album b ON b.id=m.album
-      JOIN album_user u ON u."albumId"=m.album AND u."userId"=a."ownerId"
-      WHERE a."ownerId"=${owner} AND a.visibility='locked' AND a."deletedAt" IS NULL
-        AND b."deletedAt" IS NULL AND u.role IN ('owner','editor')
-        AND m.album=ANY(${albums}::uuid[]) AND m.asset=ANY(${ids}::uuid[])
-      GROUP BY m.asset HAVING count(*)=${albums.length}
-    `.execute(this.db);
-    return new Set(rows.map(({ asset }) => asset));
+  savedMemberships(owner: string, albums: string[], ids: string[]) {
+    return savedMemberships(this.db, owner, albums, ids);
   }
 
   @GenerateSql({ params: [DummyValue.UUID, DummyValue.UUID] })

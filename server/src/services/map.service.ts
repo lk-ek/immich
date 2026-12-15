@@ -1,4 +1,4 @@
-import { privateLibraryOwner } from 'src/utils/access.js';
+import { privateLibraryOwner } from 'src/utils/private-access.js';
 import { Injectable } from '@nestjs/common';
 import { AuthDto } from 'src/dtos/auth.dto.js';
 import { MapMarkerDto, MapMarkerResponseDto, MapReverseGeocodeDto } from 'src/dtos/map.dto.js';

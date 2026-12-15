@@ -35,6 +35,27 @@ describe(SearchService.name, () => {
     expect(mocks.machineLearning.encodeText).not.toHaveBeenCalled();
   });
 
+  it('rejects shared links and API keys even alongside elevated cookies', async () => {
+    const session = { hasElevatedPermission: true };
+    const dto = { size: 50, visibility: AssetVisibility.Timeline };
+    for (const auth of [
+      AuthFactory.from().session(session).apiKey().build(),
+      AuthFactory.from().session(session).sharedLink().build(),
+    ]) {
+      await expect(sut.searchSmart(auth, { ...dto, query: 'test' }, true)).rejects.toBeInstanceOf(UnauthorizedException);
+      await expect(sut.searchMetadata(auth, dto, true)).rejects.toBeInstanceOf(UnauthorizedException);
+    }
+    expect(mocks.search.searchMetadata).not.toHaveBeenCalled();
+    expect(mocks.machineLearning.encodeText).not.toHaveBeenCalled();
+  });
+
+  it('does not expand unscoped searches after PIN entry', async () => {
+    const auth = AuthFactory.from().session({ hasElevatedPermission: true }).build();
+    mocks.search.searchMetadata.mockResolvedValue({ hasNextPage: false, items: [] });
+    await sut.searchMetadata(auth, { size: 50 });
+    expect(mocks.search.searchMetadata.mock.calls[0][1].visibility).toBe('not-locked');
+  });
+
   it('keeps archive and locked filters separate unless explicitly combined', async () => {
     const auth = AuthFactory.from().session({ hasElevatedPermission: true }).build();
     mocks.search.searchMetadata.mockResolvedValue({ hasNextPage: false, items: [] });
@@ -89,6 +110,19 @@ describe(SearchService.name, () => {
   });
 
   describe('getExploreData', () => {
+    it('drops assets locked between Explore selection and hydration, even with an elevated session', async () => {
+      const auth = AuthFactory.from().session({ hasElevatedPermission: true }).build();
+      const asset = AssetFactory.from({ visibility: AssetVisibility.Locked }).exif({ city: 'Private' }).build();
+      mocks.asset.getAssetIdByCity.mockResolvedValue({
+        fieldName: 'exifInfo.city', items: [{ value: 'Private', data: asset.id }],
+      });
+      mocks.asset.getRecentlyCreatedAssetIds.mockResolvedValue({
+        fieldName: 'createdAt', items: [{ value: asset.createdAt, data: asset.id }],
+      });
+      mocks.asset.getByIdsWithAllRelationsButStacks.mockResolvedValue([asset as never]);
+      expect((await sut.getExploreData(auth)).map(({ items }) => items)).toEqual([[], []]);
+    });
+
     it('should get recent assets and assets by city and tag', async () => {
       const auth = AuthFactory.create();
       const asset = AssetFactory.from()

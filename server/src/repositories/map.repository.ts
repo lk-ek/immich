@@ -1,4 +1,4 @@
-import { libraryVisibility, regularAlbums, searchAlbums } from 'src/utils/database.js';
+import { libraryVisibility, regularAlbums, searchAlbums } from 'src/utils/private-visibility.js';
 import { Injectable } from '@nestjs/common';
 import { Expression, Insertable, Kysely, NotNull, SqlBool, sql } from 'kysely';
 import { InjectKysely } from 'nestjs-kysely';

@@ -1,4 +1,4 @@
-import { privateLibraryOwner } from 'src/utils/access.js';
+import { privateLibraryOwner } from 'src/utils/private-access.js';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { AuthDto, isMetadataHidden } from 'src/dtos/auth.dto.js';
 import { TimeBucketAssetDto, TimeBucketDto, TimeBucketsResponseDto } from 'src/dtos/time-bucket.dto.js';

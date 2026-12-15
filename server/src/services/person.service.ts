@@ -50,7 +50,7 @@ import { AssetFaceTable } from 'src/schema/tables/asset-face.table.js';
 import { FaceSearchTable } from 'src/schema/tables/face-search.table.js';
 import { PersonUserTable } from 'src/schema/tables/person-user.table.js';
 import { MediaService } from 'src/services/media.service.js';
-import { privateLibraryOwner } from 'src/utils/access.js';
+import { canViewPrivate, privateLibraryOwner } from 'src/utils/private-access.js';
 import { BaseService } from 'src/services/base.service.js';
 import type { JobItem, JobOf } from 'src/types.js';
 import { getDimensions, getMyPartnerIds } from 'src/utils/asset.util.js';
@@ -82,7 +82,7 @@ export class PersonService extends BaseService {
       closestFaceAssetId: closestAssetId,
       closestPersonId,
       ...filters,
-      ...(requested && auth.session?.hasElevatedPermission && !auth.apiKey && !auth.sharedLink ? { unlocked: true } : {}),
+      ...(requested && canViewPrivate(auth) ? { unlocked: true } : {}),
     });
 
     return {
@@ -212,7 +212,7 @@ export class PersonService extends BaseService {
       ids: [{ personGroupId, ownerId: auth.user.id }],
     });
     return mapPerson(
-      await findOrFail(() => this.personRepository.getByGroupId({ ownerId: auth.user.id, personGroupId }, !auth.session?.hasElevatedPermission || !!auth.apiKey || !!auth.sharedLink), 'Person'),
+      await findOrFail(() => this.personRepository.getByGroupId({ ownerId: auth.user.id, personGroupId }, !canViewPrivate(auth)), 'Person'),
     );
   }
 
@@ -241,7 +241,7 @@ export class PersonService extends BaseService {
       ids: [{ personGroupId, ownerId: auth.user.id }],
     });
     const key = { ownerId: auth.user.id, personGroupId };
-    const elevated = requested && auth.session?.hasElevatedPermission && !auth.apiKey && !auth.sharedLink;
+    const elevated = requested && canViewPrivate(auth);
     const personGroup = elevated ? await this.personRepository.getForThumbnail(key, true) : await this.personRepository.getForThumbnail(key);
     if (!personGroup) {
       throw new NotFoundException();

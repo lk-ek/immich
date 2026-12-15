@@ -1,4 +1,4 @@
-import { standaloneAsset } from 'src/utils/database.js';
+import { standaloneAsset } from 'src/utils/private-visibility.js';
 import { Injectable } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import { jsonArrayFrom, jsonObjectFrom } from 'kysely/helpers/postgres';

@@ -1,3 +1,4 @@
+import { privateLibraryOwner } from 'src/utils/private-access.js';
 import { z } from 'zod';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { isUndefined, omitBy } from 'lodash-es';
@@ -59,12 +60,12 @@ import { transformOcrBoundingBox } from 'src/utils/transform.js';
 @Injectable()
 export class AssetService extends BaseService {
   async privateAlbums(auth: AuthDto) {
-    requireElevatedPermission(auth);
+    privateLibraryOwner(auth, true);
     return this.assetRepository.privateAlbums(auth.user.id);
   }
 
   async editPrivateAlbums(auth: AuthDto, body: unknown) {
-    requireElevatedPermission(auth);
+    privateLibraryOwner(auth, true);
     const parsed = z
       .object({
         ids: z.array(z.uuid()).min(1).max(1000),

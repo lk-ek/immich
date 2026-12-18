@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/memory.model.dart';
 import 'package:immich_mobile/infrastructure/repositories/memory.repository.dart';
 
@@ -15,6 +16,20 @@ void main() {
 
   tearDown(() async {
     await ctx.dispose();
+  });
+
+  test('get filters locked assets out of a memory', () async {
+    final user = await ctx.newUser();
+    final memory = await ctx.newMemory(ownerId: user.id);
+    final visible = await ctx.newRemoteAsset(ownerId: user.id, visibility: AssetVisibility.timeline);
+    final locked = await ctx.newRemoteAsset(ownerId: user.id, visibility: AssetVisibility.locked);
+    await ctx.newMemoryAsset(memoryId: memory.id, assetId: locked.id);
+    expect((await sut.get(memory.id))?.assets, isEmpty);
+    expect(await sut.getAll(user.id), isEmpty);
+
+    await ctx.newMemoryAsset(memoryId: memory.id, assetId: visible.id);
+    expect((await sut.get(memory.id))?.assets.map((asset) => asset.id), [visible.id]);
+    expect((await sut.getAll(user.id)).single.assets.map((asset) => asset.id), [visible.id]);
   });
 
   group('getAll', () {

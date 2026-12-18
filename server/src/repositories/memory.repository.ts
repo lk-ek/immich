@@ -17,7 +17,7 @@ import { type YearMonthDay } from 'src/repositories/asset.repository.js';
 import { DB } from 'src/schema/index.js';
 import { MemoryTable } from 'src/schema/tables/memory.table.js';
 import type { IBulkAsset } from 'src/types.js';
-import { memoryVisible } from 'src/utils/private-visibility.js';
+import { memoryCandidate, memoryVisible } from 'src/utils/private-visibility.js';
 import { asLocalTime } from 'src/utils/date.js';
 
 
@@ -144,7 +144,7 @@ export class MemoryRepository implements IBulkAsset {
     return this.db
       .selectFrom('asset')
       .where('asset.ownerId', '=', ownerId)
-      .where('asset.visibility', '=', AssetVisibility.Timeline)
+      .where(memoryCandidate)
       .where('asset.deletedAt', 'is', null)
       .where((eb) =>
         eb.exists((qb) =>

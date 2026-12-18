@@ -1,7 +1,7 @@
 import { Kysely } from 'kysely';
 import { DateTime } from 'luxon';
 import { BulkIdErrorReason } from 'src/dtos/asset-ids.response.dto.js';
-import { AssetFileType, MemoryType } from 'src/enum.js';
+import { AssetFileType, AssetVisibility, MemoryType } from 'src/enum.js';
 import { AccessRepository } from 'src/repositories/access.repository.js';
 import { AssetRepository } from 'src/repositories/asset.repository.js';
 import { DatabaseRepository } from 'src/repositories/database.repository.js';
@@ -469,6 +469,32 @@ describe(MemoryService.name, () => {
   });
 
   describe('onMemoryCreate (birthday)', () => {
+    it('includes previously locked assets in both memory types and only shows them in private mode', async () => {
+      const { sut, ctx } = setup();
+      const { user } = await ctx.newUser();
+      const { person } = await ctx.newPerson({ ownerId: user.id, name: 'Alice', birthDate: '1990-06-13' });
+      const asset = await newPersonAsset(ctx, { ownerId: user.id, personGroupId: person.personGroupId });
+      await ctx.get(AssetRepository).update({ id: asset.id, visibility: AssetVisibility.Locked });
+      const regularAuth = factory.auth({ user });
+      const elevatedAuth = factory.auth({ user, session: { hasElevatedPermission: true } });
+      const now = new Date('2025-06-13T12:00:00.000Z');
+
+      vi.setSystemTime(now);
+      await sut.onMemoriesCreate();
+
+      for (const type of [MemoryType.OnThisDay, MemoryType.Birthday]) {
+        await expect(sut.search(regularAuth, { type }, true)).resolves.toEqual([]);
+        await expect(sut.search(elevatedAuth, { type })).resolves.toEqual([]);
+        const memories = await sut.search(elevatedAuth, { type }, true);
+        expect(memories).toHaveLength(1);
+        expect(memories[0].assets.map(({ id }) => id)).toEqual([asset.id]);
+        await expect(sut.get(regularAuth, memories[0].id, true)).resolves.toMatchObject({ assets: [] });
+        await expect(sut.get(elevatedAuth, memories[0].id, true)).resolves.toMatchObject({
+          assets: [{ id: asset.id }],
+        });
+      }
+    });
+
     it('should create a memory for the 3 days leading up to a birthday', async () => {
       const { sut, ctx } = setup();
       const memoryRepo = ctx.get(MemoryRepository);

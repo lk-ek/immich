@@ -1,5 +1,5 @@
 import { privateAlbums, editPrivateAlbums } from 'src/repositories/private-library.repository.js';
-import { libraryVisibility, searchAlbums, standaloneAsset } from 'src/utils/private-visibility.js';
+import { libraryVisibility, memoryCandidate, searchAlbums, standaloneAsset } from 'src/utils/private-visibility.js';
 import { Injectable } from '@nestjs/common';
 import {
   sql,
@@ -505,7 +505,7 @@ export class AssetRepository {
                 .innerJoin('asset_job_status', 'asset.id', 'asset_job_status.assetId')
                 .where(sql`(asset."localDateTime" at time zone 'UTC')::date`, '=', sql`today.date`)
                 .where('asset.ownerId', '=', anyUuid(ownerIds))
-                .where('asset.visibility', '=', AssetVisibility.Timeline)
+                .where(memoryCandidate)
                 .where((eb) =>
                   eb.exists((qb) =>
                     qb

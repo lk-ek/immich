@@ -30,6 +30,34 @@ afterEach(async () => {
   await defaultDatabase.deleteFrom('plugin').execute();
 });
 
+describe(PluginRepository.name, () => {
+  it('updates a plugin version in place and preserves existing method IDs', async () => {
+    const { ctx } = setup();
+    const repository = ctx.get(PluginRepository);
+    const plugin = {
+      name: 'test-plugin',
+      title: 'Test Plugin',
+      description: 'A test plugin',
+      author: 'Test Author',
+      version: '2.0.1',
+      templates: [],
+      wasmBytes,
+      sha256hash,
+    };
+    const methods = [
+      { name: 'test-action', title: 'Test Action', description: 'A test action', types: [WorkflowType.AssetV1] },
+    ];
+    const original = await repository.upsert(plugin, methods);
+    const updatedHash = Buffer.from('updated-manifest-hash');
+
+    const updated = await repository.upsert({ ...plugin, version: '2.0.2', sha256hash: updatedHash }, methods);
+
+    expect(updated.id).toBe(original.id);
+    expect(updated.methods.map(({ id }) => id)).toEqual(original.methods.map(({ id }) => id));
+    await expect(repository.getByHash(updatedHash)).resolves.toMatchObject({ id: original.id, version: '2.0.2' });
+  });
+});
+
 describe(PluginService.name, () => {
   describe('getAll', () => {
     it('should return empty array when no plugins exist', async () => {

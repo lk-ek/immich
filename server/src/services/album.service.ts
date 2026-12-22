@@ -2,6 +2,7 @@ import { privateLibraryOwner } from 'src/utils/private-access.js';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import {
   AddUsersDto,
+  AlbumContributionResponseDto,
   AlbumResponseDto,
   AlbumStatisticsResponseDto,
   AlbumsAddAssetsDto,
@@ -94,6 +95,12 @@ export class AlbumService extends BaseService {
       contributorCounts:
         isShared && !auth.sharedLink ? await this.albumRepository.getContributorCounts(album.id) : undefined,
     };
+  }
+
+  async getContributions(auth: AuthDto, id: string): Promise<AlbumContributionResponseDto[]> {
+    await this.requireAccess({ auth, permission: Permission.AlbumRead, ids: [id] });
+
+    return this.albumRepository.getContributorCounts(id);
   }
 
   async getMapMarkers(auth: AuthDto, id: string, requested = false): Promise<MapMarkerResponseDto[]> {

@@ -3,11 +3,12 @@ import { INestApplication } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { SchedulerRegistry } from '@nestjs/schedule';
 import { Test } from '@nestjs/testing';
+import { Kysely, sql } from 'kysely';
 import { ClsModule } from 'nestjs-cls';
 import { KYSELY_MODULE_CONNECTION_TOKEN, KyselyModule } from 'nestjs-kysely';
 import { OpenTelemetryModule } from 'nestjs-otel';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, mkdtemp, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { format } from 'sql-formatter';
 import { DummyValue, GENERATE_SQL_KEY, GenerateSqlQueries } from 'src/decorators.js';
 import { AccessRepository } from 'src/repositories/access.repository.js';
@@ -16,10 +17,42 @@ import { repositories } from 'src/repositories/index.js';
 import { LoggingRepository } from 'src/repositories/logging.repository.js';
 import { MachineLearningRepository } from 'src/repositories/machine-learning.repository.js';
 import { SyncRepository } from 'src/repositories/sync.repository.js';
+import { DB } from 'src/schema/index.js';
 import { AuthService } from 'src/services/auth.service.js';
 import { getKyselyConfig } from 'src/utils/database.js';
 
-const handleError = (label: string, error: Error | any) => {
+const connectionErrorCodes = new Set([
+  'CONNECT_TIMEOUT',
+  'CONNECTION_CLOSED',
+  'CONNECTION_DESTROYED',
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+  'ENOTFOUND',
+  'EPIPE',
+  'ETIMEDOUT',
+  '57P01',
+  '57P02',
+  '57P03',
+]);
+
+const isConnectionError = (error: unknown): boolean => {
+  if (error instanceof AggregateError) {
+    return error.errors.some(isConnectionError);
+  }
+  return (
+    error instanceof Error &&
+    'code' in error &&
+    typeof error.code === 'string' &&
+    (error.code.startsWith('08') || connectionErrorCodes.has(error.code))
+  );
+};
+
+const handleError = (label: string, error: unknown) => {
+  if (isConnectionError(error)) {
+    throw error;
+  }
   console.error(`${label} error: ${error}`);
 };
 
@@ -63,17 +96,13 @@ class SqlGenerator {
         }
         await this.process(Repository);
       }
-      await this.write();
-      this.stats();
     } finally {
       await this.close();
     }
+    await this.write();
   }
 
   private async setup() {
-    await rm(this.options.targetDir, { force: true, recursive: true });
-    await mkdir(this.options.targetDir);
-
     if (!process.env.DB_HOSTNAME) {
       process.env.DB_HOSTNAME = 'localhost';
     }
@@ -98,8 +127,10 @@ class SqlGenerator {
       providers: [...repositories, AuthService, SchedulerRegistry],
     }).compile();
 
-    this.app = await moduleFixture.createNestApplication().init();
-    const kysely = this.app.get(KYSELY_MODULE_CONNECTION_TOKEN());
+    this.app = moduleFixture.createNestApplication();
+    await this.app.init();
+    const kysely = this.app.get<Kysely<DB>>(KYSELY_MODULE_CONNECTION_TOKEN());
+    await sql`SELECT 1`.execute(kysely);
     DummyValue.TRANSACTION.unwrap = () => kysely;
   }
 
@@ -181,20 +212,36 @@ class SqlGenerator {
   }
 
   private async write() {
-    for (const [repoName, data] of Object.entries(this.results)) {
-      // only contains the header
-      if (data.length === 1) {
-        continue;
-      }
-      const filename = repoName.replaceAll(/[A-Z]/g, (letter) => `.${letter.toLowerCase()}`).replace('.', '');
-      const file = join(this.options.targetDir, `${filename}.sql`);
-      await writeFile(file, data.join('\n\n') + '\n');
+    const snapshots = Object.entries(this.results).filter(([, data]) => data.length > 1);
+    if (snapshots.length === 0) {
+      throw new Error('No SQL snapshots were generated');
     }
-  }
 
-  private stats() {
-    console.log(`Wrote ${Object.keys(this.results).length} files`);
-    console.log(`Generated ${Object.values(this.results).flat().length} queries`);
+    const { targetDir } = this.options;
+    const temporaryDir = await mkdtemp(join(dirname(targetDir), '.sql-snapshots-'));
+    try {
+      const filenames = new Set<string>();
+      for (const [repoName, data] of snapshots) {
+        const basename = repoName.replaceAll(/[A-Z]/g, (letter) => `.${letter.toLowerCase()}`).replace('.', '');
+        const filename = `${basename}.sql`;
+        await writeFile(join(temporaryDir, filename), data.join('\n\n') + '\n');
+        filenames.add(filename);
+      }
+
+      await mkdir(targetDir, { recursive: true });
+      for (const filename of filenames) {
+        await rename(join(temporaryDir, filename), join(targetDir, filename));
+      }
+      for (const file of await readdir(targetDir, { withFileTypes: true })) {
+        if (file.isFile() && file.name.endsWith('.sql') && !filenames.has(file.name)) {
+          await rm(join(targetDir, file.name), { force: true });
+        }
+      }
+    } finally {
+      await rm(temporaryDir, { force: true, recursive: true });
+    }
+
+    console.log(`Wrote ${snapshots.length} SQL snapshot files`);
   }
 
   private async close() {

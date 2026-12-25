@@ -1,3 +1,17 @@
+# Immich · Private Albums fork
+
+This fork extends Immich’s Locked Folder so you can lock sensitive photos and videos without losing the organization that makes them easy to find later. It is based on [Immich v4.0.1](https://github.com/immich-app/immich/releases/tag/v4.0.1).
+
+- **Private albums and PIN-gated browsing.** Organize locked items into private albums on the web. After entering your PIN, you can include them in your own library and choose whether search excludes locked items, includes them, or searches only locked items.
+- **Album membership survives locking.** Upstream removes an item from its albums when you lock it. This fork saves those memberships privately and restores them on unlock where you still have permission. Locked items stay out of ordinary and shared views. Direct shared-link access removed at lock time must be granted again explicitly.
+- **Faces and memories stay useful.** The fork preserves face assignments and memory memberships across locking. Eligible locked photos can also appear in automatically generated memories when viewed in your PIN-unlocked Private Library.
+
+The branch also includes fixes for missing face thumbnails and Explore loading, plus a camera-search shortcut in the mobile photo details.
+
+## Why this is a fork
+
+Upstream accepts only small bug fixes in the feature-frozen areas of sharing and asset ownership. This branch changes what locking does to album membership and sharing. It relies on database migrations and coordinated changes to server permissions, search, sync, and clients, so the branch falls outside what upstream accepts under its current policy. [Upstream contribution guidelines](https://github.com/immich-app/immich/blob/v4.0.1/CONTRIBUTING.md#feature-freezes)
+
 <p align="center"> 
   <br/>
   <a href="https://opensource.org/license/agpl-v3"><img src="https://img.shields.io/badge/License-AGPL_v3-blue.svg?color=3F51B5&style=for-the-badge&label=License&logoColor=000000&labelColor=ececec" alt="License: AGPLv3"></a>

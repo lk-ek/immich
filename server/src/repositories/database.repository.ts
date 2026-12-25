@@ -2,7 +2,7 @@ import { schemaDiff, schemaFromCode, schemaFromDatabase } from '@immich/sql-tool
 import { Injectable } from '@nestjs/common';
 import AsyncLock from 'async-lock';
 import { IsolationLevel, Kysely, sql } from 'kysely';
-import { FileMigrationProvider, Migrator } from 'kysely/migration';
+import { FileMigrationProvider, MigrationResultSet, Migrator } from 'kysely/migration';
 import { InjectKysely } from 'nestjs-kysely';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -370,13 +370,25 @@ export class DatabaseRepository {
     return count;
   }
 
-  async runMigrations(): Promise<number> {
+  async runMigrations(allowUnorderedMigrations = this.configRepository.isDev()): Promise<number> {
     this.logger.log('Running migrations');
 
-    const migrator = this.createMigrator();
+    const migrator = this.createMigrator(allowUnorderedMigrations);
 
-    const { error, results = [] } = await migrator.migrateToLatest();
+    const lockedVisibilityMigration = '1746844028242-AddLockedVisibilityEnum';
+    const migrations = await migrator.getMigrations();
+    const enumMigration = migrations.find(({ name }) => name === lockedVisibilityMigration);
+    const committed =
+      enumMigration && !enumMigration.executedAt
+        ? this.reportMigrations(await migrator.migrateTo(lockedVisibilityMigration))
+        : 0;
+    const remaining = this.reportMigrations(await migrator.migrateToLatest());
 
+    this.logger.log('Finished running migrations');
+    return committed + remaining;
+  }
+
+  private reportMigrations({ error, results = [] }: MigrationResultSet) {
     for (const result of results) {
       if (result.status === 'Success') {
         this.logger.log(`Migration "${result.migrationName}" succeeded`);
@@ -401,7 +413,6 @@ export class DatabaseRepository {
       throw error;
     }
 
-    this.logger.log('Finished running migrations');
     return results.length;
   }
 
@@ -492,11 +503,11 @@ export class DatabaseRepository {
     await sql`SELECT pg_advisory_unlock(${lock})`.execute(connection);
   }
 
-  private createMigrator(): Migrator {
+  private createMigrator(allowUnorderedMigrations = this.configRepository.isDev()): Migrator {
     return new Migrator({
       db: this.db,
       migrationLockTableName: 'kysely_migrations_lock',
-      allowUnorderedMigrations: this.configRepository.isDev(),
+      allowUnorderedMigrations,
       migrationTableName: 'kysely_migrations',
       provider: new FileMigrationProvider({
         fs: { readdir },

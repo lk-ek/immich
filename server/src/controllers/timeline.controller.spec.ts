@@ -19,10 +19,14 @@ describe(TimelineController.name, () => {
   });
 
   describe('GET /timeline/buckets', () => {
-    it('should parse bbox query string into an object', async () => {
-      const { status } = await request(ctx.getHttpServer())
+    it.each([undefined, '1'])('should parse bbox with private library header %s', async (mode) => {
+      const req = request(ctx.getHttpServer())
         .get('/timeline/buckets')
         .query({ bbox: '11.075683,49.416711,11.117589,49.454875' });
+      if (mode !== undefined) {
+        req.set('x-immich-include-locked', mode);
+      }
+      const { status } = await req;
 
       expect(status).toBe(200);
       expect(service.getTimeBuckets).toHaveBeenCalledWith(
@@ -30,6 +34,7 @@ describe(TimelineController.name, () => {
         expect.objectContaining({
           bbox: { west: 11.075683, south: 49.416711, east: 11.117589, north: 49.454875 },
         }),
+        mode === '1',
       );
     });
 

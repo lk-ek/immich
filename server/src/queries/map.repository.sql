@@ -13,7 +13,7 @@ from
   inner join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
   and "asset_exif"."latitude" is not null
   and "asset_exif"."longitude" is not null
-  inner join "album_asset" on "asset"."id" = "album_asset"."assetId"
+  inner join album_asset as "album_asset" on "asset"."id" = "album_asset"."assetId"
 where
   "asset"."deletedAt" is null
   and "album_asset"."albumId" = $1

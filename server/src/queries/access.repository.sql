@@ -90,11 +90,12 @@ from
   and "user"."deletedAt" is null
   cross join "target"
 where
-  (
+  "asset"."visibility" != $2
+  and (
     "asset"."id" = any (target.ids)
     or "asset"."livePhotoVideoId" = any (target.ids)
   )
-  and "user"."id" = $2
+  and "user"."id" = $3
   and "album"."deletedAt" is null
 
 -- AccessRepository.asset.checkOwnerAccess
@@ -167,7 +168,8 @@ from
       $3
   ) as "membership" on true
 where
-  "asset"."deletedAt" is null
+  "asset"."visibility" != $4
+  and "asset"."deletedAt" is null
   and (
     "asset"."id" = any ("target"."ids")
     or "asset"."livePhotoVideoId" = any ("target"."ids")
@@ -346,6 +348,15 @@ from
 where
   "stack"."id" in ($1)
   and "stack"."ownerId" = $2
+  and not exists (
+    select
+      "asset"."id"
+    from
+      "asset"
+    where
+      "asset"."stackId" = "stack"."id"
+      and "asset"."visibility" = $3
+  )
 
 -- AccessRepository.tag.checkOwnerAccess
 select

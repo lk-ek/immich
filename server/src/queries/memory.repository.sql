@@ -6,8 +6,37 @@ select
 from
   "memory"
 where
-  "deletedAt" is null
-  and "ownerId" = $1
+  exists (
+    select
+      "asset"."id"
+    from
+      "memory_asset"
+      inner join "asset" on "asset"."id" = "memory_asset"."assetId"
+    where
+      "memory_asset"."memoriesId" = "memory"."id"
+      and "asset"."deletedAt" is null
+      and (
+        asset.visibility = 'timeline'
+        or (
+          $1
+          and asset.visibility = 'locked'
+          and asset."ownerId" = memory."ownerId"
+          and (
+            asset.visibility != 'locked'
+            or not exists (
+              select
+              from
+                immich_private_saved ips
+              where
+                ips.asset = asset.id
+                and ips.previous = 'hidden'
+            )
+          )
+        )
+      )
+  )
+  and "deletedAt" is null
+  and "ownerId" = $2
 
 -- MemoryRepository.statistics (date filter)
 select
@@ -15,16 +44,45 @@ select
 from
   "memory"
 where
-  (
+  exists (
+    select
+      "asset"."id"
+    from
+      "memory_asset"
+      inner join "asset" on "asset"."id" = "memory_asset"."assetId"
+    where
+      "memory_asset"."memoriesId" = "memory"."id"
+      and "asset"."deletedAt" is null
+      and (
+        asset.visibility = 'timeline'
+        or (
+          $1
+          and asset.visibility = 'locked'
+          and asset."ownerId" = memory."ownerId"
+          and (
+            asset.visibility != 'locked'
+            or not exists (
+              select
+              from
+                immich_private_saved ips
+              where
+                ips.asset = asset.id
+                and ips.previous = 'hidden'
+            )
+          )
+        )
+      )
+  )
+  and (
     "showAt" is null
-    or "showAt" <= $1
+    or "showAt" <= $2
   )
   and (
     "hideAt" is null
-    or "hideAt" >= $2
+    or "hideAt" >= $3
   )
   and "deletedAt" is null
-  and "ownerId" = $3
+  and "ownerId" = $4
 
 -- MemoryRepository.search
 select
@@ -40,7 +98,25 @@ select
           inner join "memory_asset" on "asset"."id" = "memory_asset"."assetId"
         where
           "memory_asset"."memoriesId" = "memory"."id"
-          and "asset"."visibility" = 'timeline'
+          and (
+            asset.visibility = 'timeline'
+            or (
+              $1
+              and asset.visibility = 'locked'
+              and asset."ownerId" = memory."ownerId"
+              and (
+                asset.visibility != 'locked'
+                or not exists (
+                  select
+                  from
+                    immich_private_saved ips
+                  where
+                    ips.asset = asset.id
+                    and ips.previous = 'hidden'
+                )
+              )
+            )
+          )
           and "asset"."deletedAt" is null
           and not exists (
             select
@@ -51,7 +127,7 @@ select
               and "person"."ownerId" = "asset"."ownerId"
             where
               "asset_face"."assetId" = "asset"."id"
-              and "person"."isHidden" = $1
+              and "person"."isHidden" = $2
           )
         order by
           "asset"."fileCreatedAt" asc
@@ -61,8 +137,37 @@ select
 from
   "memory"
 where
-  "deletedAt" is null
-  and "ownerId" = $2
+  exists (
+    select
+      "asset"."id"
+    from
+      "memory_asset"
+      inner join "asset" on "asset"."id" = "memory_asset"."assetId"
+    where
+      "memory_asset"."memoriesId" = "memory"."id"
+      and "asset"."deletedAt" is null
+      and (
+        asset.visibility = 'timeline'
+        or (
+          $3
+          and asset.visibility = 'locked'
+          and asset."ownerId" = memory."ownerId"
+          and (
+            asset.visibility != 'locked'
+            or not exists (
+              select
+              from
+                immich_private_saved ips
+              where
+                ips.asset = asset.id
+                and ips.previous = 'hidden'
+            )
+          )
+        )
+      )
+  )
+  and "deletedAt" is null
+  and "ownerId" = $4
 order by
   "showAt" desc nulls last,
   "memoryAt" desc
@@ -81,7 +186,25 @@ select
           inner join "memory_asset" on "asset"."id" = "memory_asset"."assetId"
         where
           "memory_asset"."memoriesId" = "memory"."id"
-          and "asset"."visibility" = 'timeline'
+          and (
+            asset.visibility = 'timeline'
+            or (
+              $1
+              and asset.visibility = 'locked'
+              and asset."ownerId" = memory."ownerId"
+              and (
+                asset.visibility != 'locked'
+                or not exists (
+                  select
+                  from
+                    immich_private_saved ips
+                  where
+                    ips.asset = asset.id
+                    and ips.previous = 'hidden'
+                )
+              )
+            )
+          )
           and "asset"."deletedAt" is null
           and not exists (
             select
@@ -92,7 +215,7 @@ select
               and "person"."ownerId" = "asset"."ownerId"
             where
               "asset_face"."assetId" = "asset"."id"
-              and "person"."isHidden" = $1
+              and "person"."isHidden" = $2
           )
         order by
           "asset"."fileCreatedAt" asc
@@ -102,16 +225,45 @@ select
 from
   "memory"
 where
-  (
+  exists (
+    select
+      "asset"."id"
+    from
+      "memory_asset"
+      inner join "asset" on "asset"."id" = "memory_asset"."assetId"
+    where
+      "memory_asset"."memoriesId" = "memory"."id"
+      and "asset"."deletedAt" is null
+      and (
+        asset.visibility = 'timeline'
+        or (
+          $3
+          and asset.visibility = 'locked'
+          and asset."ownerId" = memory."ownerId"
+          and (
+            asset.visibility != 'locked'
+            or not exists (
+              select
+              from
+                immich_private_saved ips
+              where
+                ips.asset = asset.id
+                and ips.previous = 'hidden'
+            )
+          )
+        )
+      )
+  )
+  and (
     "showAt" is null
-    or "showAt" <= $2
+    or "showAt" <= $4
   )
   and (
     "hideAt" is null
-    or "hideAt" >= $3
+    or "hideAt" >= $5
   )
   and "deletedAt" is null
-  and "ownerId" = $4
+  and "ownerId" = $6
 order by
   "showAt" desc nulls last,
   "memoryAt" desc
@@ -130,7 +282,25 @@ select
           inner join "memory_asset" on "asset"."id" = "memory_asset"."assetId"
         where
           "memory_asset"."memoriesId" = "memory"."id"
-          and "asset"."visibility" = 'timeline'
+          and (
+            asset.visibility = 'timeline'
+            or (
+              $1
+              and asset.visibility = 'locked'
+              and asset."ownerId" = memory."ownerId"
+              and (
+                asset.visibility != 'locked'
+                or not exists (
+                  select
+                  from
+                    immich_private_saved ips
+                  where
+                    ips.asset = asset.id
+                    and ips.previous = 'hidden'
+                )
+              )
+            )
+          )
           and "asset"."deletedAt" is null
           and not exists (
             select
@@ -141,7 +311,7 @@ select
               and "person"."ownerId" = "asset"."ownerId"
             where
               "asset_face"."assetId" = "asset"."id"
-              and "person"."isHidden" = $1
+              and "person"."isHidden" = $2
           )
         order by
           "asset"."fileCreatedAt" asc
@@ -151,9 +321,38 @@ select
 from
   "memory"
 where
-  "showAt" > $2
+  exists (
+    select
+      "asset"."id"
+    from
+      "memory_asset"
+      inner join "asset" on "asset"."id" = "memory_asset"."assetId"
+    where
+      "memory_asset"."memoriesId" = "memory"."id"
+      and "asset"."deletedAt" is null
+      and (
+        asset.visibility = 'timeline'
+        or (
+          $3
+          and asset.visibility = 'locked'
+          and asset."ownerId" = memory."ownerId"
+          and (
+            asset.visibility != 'locked'
+            or not exists (
+              select
+              from
+                immich_private_saved ips
+              where
+                ips.asset = asset.id
+                and ips.previous = 'hidden'
+            )
+          )
+        )
+      )
+  )
+  and "showAt" > $4
   and "deletedAt" is null
-  and "ownerId" = $3
+  and "ownerId" = $5
 order by
   "showAt" desc nulls last,
   "memoryAt" desc
@@ -172,7 +371,25 @@ select
           inner join "memory_asset" on "asset"."id" = "memory_asset"."assetId"
         where
           "memory_asset"."memoriesId" = "memory"."id"
-          and "asset"."visibility" = 'timeline'
+          and (
+            asset.visibility = 'timeline'
+            or (
+              $1
+              and asset.visibility = 'locked'
+              and asset."ownerId" = memory."ownerId"
+              and (
+                asset.visibility != 'locked'
+                or not exists (
+                  select
+                  from
+                    immich_private_saved ips
+                  where
+                    ips.asset = asset.id
+                    and ips.previous = 'hidden'
+                )
+              )
+            )
+          )
           and "asset"."deletedAt" is null
           and not exists (
             select
@@ -183,7 +400,7 @@ select
               and "person"."ownerId" = "asset"."ownerId"
             where
               "asset_face"."assetId" = "asset"."id"
-              and "person"."isHidden" = $1
+              and "person"."isHidden" = $2
           )
         order by
           "asset"."fileCreatedAt" asc
@@ -193,12 +410,41 @@ select
 from
   "memory"
 where
-  (
+  exists (
+    select
+      "asset"."id"
+    from
+      "memory_asset"
+      inner join "asset" on "asset"."id" = "memory_asset"."assetId"
+    where
+      "memory_asset"."memoriesId" = "memory"."id"
+      and "asset"."deletedAt" is null
+      and (
+        asset.visibility = 'timeline'
+        or (
+          $3
+          and asset.visibility = 'locked'
+          and asset."ownerId" = memory."ownerId"
+          and (
+            asset.visibility != 'locked'
+            or not exists (
+              select
+              from
+                immich_private_saved ips
+              where
+                ips.asset = asset.id
+                and ips.previous = 'hidden'
+            )
+          )
+        )
+      )
+  )
+  and (
     "showAt" is null
-    or "showAt" <= $2
+    or "showAt" <= $4
   )
   and "deletedAt" is null
-  and "ownerId" = $3
+  and "ownerId" = $5
 order by
   "showAt" desc nulls last,
   "memoryAt" desc
@@ -213,7 +459,18 @@ from
   "asset"
 where
   "asset"."ownerId" = $1
-  and "asset"."visibility" = $2
+  and asset.visibility in ('timeline', 'locked')
+  and (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
   and "asset"."deletedAt" is null
   and exists (
     select
@@ -221,7 +478,7 @@ where
       "asset_face"
     where
       "asset_face"."assetId" = "asset"."id"
-      and "asset_face"."personGroupId" = $3
+      and "asset_face"."personGroupId" = $2
       and "asset_face"."deletedAt" is null
       and "asset_face"."isVisible" is true
   )
@@ -231,18 +488,18 @@ where
       "asset_file"
     where
       "asset_file"."assetId" = "asset"."id"
-      and "asset_file"."type" = $4
+      and "asset_file"."type" = $3
   )
   and date_part(
     'month',
     (asset."localDateTime" at time zone 'UTC')::date
-  )::int = $5
+  )::int = $4
   and date_part(
     'day',
     (asset."localDateTime" at time zone 'UTC')::date
-  )::int = $6
-  and (asset."localDateTime" at time zone 'UTC')::date >= make_date($7::int, $8::int, $9::int)
-  and (asset."localDateTime" at time zone 'UTC')::date < make_date($10::int, $11::int, $12::int)
+  )::int = $5
+  and (asset."localDateTime" at time zone 'UTC')::date >= make_date($6::int, $7::int, $8::int)
+  and (asset."localDateTime" at time zone 'UTC')::date < make_date($9::int, $10::int, $11::int)
 order by
   year desc
 
@@ -253,7 +510,18 @@ from
   "asset"
 where
   "asset"."ownerId" = $1
-  and "asset"."visibility" = $2
+  and asset.visibility in ('timeline', 'locked')
+  and (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
   and "asset"."deletedAt" is null
   and exists (
     select
@@ -261,7 +529,7 @@ where
       "asset_face"
     where
       "asset_face"."assetId" = "asset"."id"
-      and "asset_face"."personGroupId" = $3
+      and "asset_face"."personGroupId" = $2
       and "asset_face"."deletedAt" is null
       and "asset_face"."isVisible" is true
   )
@@ -271,13 +539,13 @@ where
       "asset_file"
     where
       "asset_file"."assetId" = "asset"."id"
-      and "asset_file"."type" = $4
+      and "asset_file"."type" = $3
   )
-  and (asset."localDateTime" at time zone 'UTC')::date = make_date($5::int, $6::int, $7::int)
+  and (asset."localDateTime" at time zone 'UTC')::date = make_date($4::int, $5::int, $6::int)
 order by
   "asset"."localDateTime" desc
 limit
-  $8
+  $7
 
 -- MemoryRepository.get
 select
@@ -294,7 +562,25 @@ select
           inner join "memory_asset" on "asset"."id" = "memory_asset"."assetId"
         where
           "memory_asset"."memoriesId" = "memory"."id"
-          and "asset"."visibility" = 'timeline'
+          and (
+            asset.visibility = 'timeline'
+            or (
+              $1
+              and asset.visibility = 'locked'
+              and asset."ownerId" = memory."ownerId"
+              and (
+                asset.visibility != 'locked'
+                or not exists (
+                  select
+                  from
+                    immich_private_saved ips
+                  where
+                    ips.asset = asset.id
+                    and ips.previous = 'hidden'
+                )
+              )
+            )
+          )
           and "asset"."deletedAt" is null
         order by
           "asset"."fileCreatedAt" asc
@@ -303,7 +589,7 @@ select
 from
   "memory"
 where
-  "id" = $1
+  "id" = $2
   and "deletedAt" is null
 
 -- MemoryRepository.update
@@ -327,7 +613,25 @@ select
           inner join "memory_asset" on "asset"."id" = "memory_asset"."assetId"
         where
           "memory_asset"."memoriesId" = "memory"."id"
-          and "asset"."visibility" = 'timeline'
+          and (
+            asset.visibility = 'timeline'
+            or (
+              $1
+              and asset.visibility = 'locked'
+              and asset."ownerId" = memory."ownerId"
+              and (
+                asset.visibility != 'locked'
+                or not exists (
+                  select
+                  from
+                    immich_private_saved ips
+                  where
+                    ips.asset = asset.id
+                    and ips.previous = 'hidden'
+                )
+              )
+            )
+          )
           and "asset"."deletedAt" is null
         order by
           "asset"."fileCreatedAt" asc
@@ -336,7 +640,7 @@ select
 from
   "memory"
 where
-  "id" = $1
+  "id" = $2
   and "deletedAt" is null
 
 -- MemoryRepository.delete

@@ -59,6 +59,15 @@ from
   "stack"
 where
   "stack"."ownerId" = $1
+  and not exists (
+    select
+      "asset"."id"
+    from
+      "asset"
+    where
+      "asset"."stackId" = "stack"."id"
+      and "asset"."visibility" = $2
+  )
 
 -- StackRepository.delete
 delete from "stack"

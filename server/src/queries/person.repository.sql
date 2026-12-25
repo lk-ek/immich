@@ -32,8 +32,9 @@ from
   inner join "user" on "user"."id" = "asset"."ownerId"
 where
   "asset_face"."assetId" = "asset"."id"
-  and "asset_face"."sourceType" = $2
-  and "user"."clusterGroupId" = $3
+  and "asset"."visibility" != $2
+  and "asset_face"."sourceType" = $3
+  and "user"."clusterGroupId" = $4
 
 -- PersonRepository.delete
 delete from "person"
@@ -446,17 +447,21 @@ with
           "face_search"."embedding"
         from
           "face_search"
+          inner join "asset_face" as "source" on "source"."id" = "face_search"."faceId"
         where
-          "face_search"."faceId" = "people"."faceAssetId"
+          "source"."assetVisibility" != $10
+          and "face_search"."faceId" = "people"."faceAssetId"
       ) <=> (
         select
           "face_search"."embedding"
         from
           "face_search"
+          inner join "asset_face" as "source" on "source"."id" = "face_search"."faceId"
           inner join "person" as "closest" on "closest"."faceAssetId" = "face_search"."faceId"
         where
-          "closest"."ownerId" = $10
-          and "closest"."personGroupId" = $11
+          "source"."assetVisibility" != $11
+          and "closest"."ownerId" = $12
+          and "closest"."personGroupId" = $13
       ),
       "people"."name" = '',
       "people"."faceCount" desc,
@@ -464,9 +469,9 @@ with
       "people"."createdAt",
       "people"."personGroupId"
     limit
-      $12
+      $14
     offset
-      $13
+      $15
   )
 select
   "counts"."total",
@@ -492,7 +497,7 @@ select
                   "person" as "other"
                   inner join "person_user" on "person_user"."personGroupId" = "other"."personGroupId"
                   and "person_user"."sharedById" = "other"."ownerId"
-                  and "person_user"."sharedWithId" = $14
+                  and "person_user"."sharedWithId" = $16
                 where
                   "other"."personGroupId" = "person"."personGroupId"
               ) as agg
@@ -516,7 +521,7 @@ select
                   and "user"."deletedAt" is null
                 where
                   "person_user"."personGroupId" = "person"."personGroupId"
-                  and "person_user"."sharedWithId" = $15
+                  and "person_user"."sharedWithId" = $17
                 order by
                   "user"."name"
               ) as agg
@@ -540,7 +545,7 @@ select
                   and "user"."deletedAt" is null
                 where
                   "person_user"."personGroupId" = "person"."personGroupId"
-                  and "person_user"."sharedById" = $16
+                  and "person_user"."sharedById" = $18
                 order by
                   "user"."name"
               ) as agg
@@ -555,7 +560,7 @@ from
       count(*) as "total",
       count(*) filter (
         where
-          "people"."isHidden" = $17
+          "people"."isHidden" = $19
       ) as "hidden"
     from
       "people"
@@ -807,6 +812,8 @@ where
 select
   "person"."ownerId",
   "person"."thumbnailPath",
+  "asset_face"."id" as "sourceFaceId",
+  "asset"."updatedAt" as "sourceUpdatedAt",
   "asset_face"."boundingBoxX1" as "x1",
   "asset_face"."boundingBoxY1" as "y1",
   "asset_face"."boundingBoxX2" as "x2",
@@ -848,7 +855,8 @@ from
   inner join "asset" on "asset_face"."assetId" = "asset"."id"
   left join "asset_exif" on "asset_exif"."assetId" = "asset"."id"
 where
-  "person"."ownerId" = $1
+  "asset"."deletedAt" is null
+  and "person"."ownerId" = $1
   and "person"."personGroupId" = $2
   and "asset_face"."deletedAt" is null
 
@@ -937,14 +945,43 @@ where
 
 -- PersonRepository.getForThumbnail
 select
+  exists (
+    select
+    from
+      person p
+      join asset_face f on f.id = p."faceAssetId"
+      join asset a on a.id = f."assetId"
+    where
+      p."personGroupId" = person_group.id
+      and p."ownerId" = $1
+      and a.visibility = 'locked'
+  ) as "restricted",
   (
     select
       "person"."thumbnailPath"
     from
       "person"
     where
-      "person"."personGroupId" = "person_group"."id"
-      and "person"."ownerId" = $1
+      exists (
+        select
+        from
+          asset_face f
+          join asset a on a.id = f."assetId"
+        where
+          f.id = person."faceAssetId"
+          and (
+            a.visibility != 'locked'
+            or (
+              $2
+              and a."ownerId" = $3
+            )
+          )
+          and a."deletedAt" is null
+          and f."deletedAt" is null
+      )
+      and "person"."thumbnailPath" != $4
+      and "person"."personGroupId" = "person_group"."id"
+      and "person"."ownerId" = $5
   ) as "thumbnailPath",
   (
     select
@@ -953,17 +990,28 @@ select
       "person"
       inner join "person_user" on "person_user"."personGroupId" = "person"."personGroupId"
       and "person_user"."sharedById" = "person"."ownerId"
-      and "person_user"."sharedWithId" = $2
+      and "person_user"."sharedWithId" = $6
     where
-      "person"."personGroupId" = "person_group"."id"
-      and "person"."thumbnailPath" != $3
+      exists (
+        select
+        from
+          asset_face f
+          join asset a on a.id = f."assetId"
+        where
+          f.id = person."faceAssetId"
+          and a.visibility != 'locked'
+          and a."deletedAt" is null
+          and f."deletedAt" is null
+      )
+      and "person"."thumbnailPath" != $7
+      and "person"."personGroupId" = "person_group"."id"
     limit
-      $4
+      $8
   ) as "sharedThumbnailPath"
 from
   "person_group"
 where
-  "person_group"."id" = $5
+  "person_group"."id" = $9
 
 -- PersonRepository.getByName
 select
@@ -1045,10 +1093,23 @@ where
     where
       set_config('pg_trgm.word_similarity_threshold', '0.5', true) is not null
   )
+  and exists (
+    select
+      "asset_face"."id"
+    from
+      "asset_face"
+    where
+      "asset_face"."deletedAt" is null
+      and "asset_face"."isVisible" is true
+      and "asset_face"."assetVisibility" = 'timeline'
+      and "asset_face"."assetDeletedAt" is null
+      and "asset_face"."personGroupId" = person."personGroupId"
+      and "asset_face"."ownerId" = $6
+  )
 order by
-  f_unaccent ("person"."name") <->>> f_unaccent ($6)
+  f_unaccent ("person"."name") <->>> f_unaccent ($7)
 limit
-  $7
+  $8
 
 -- PersonRepository.getDistinctNames
 select distinct
@@ -1060,6 +1121,19 @@ where
   (
     "person"."ownerId" = $1
     and "person"."name" != $2
+  )
+  and exists (
+    select
+      "asset_face"."id"
+    from
+      "asset_face"
+    where
+      "asset_face"."deletedAt" is null
+      and "asset_face"."isVisible" is true
+      and "asset_face"."assetVisibility" = 'timeline'
+      and "asset_face"."assetDeletedAt" is null
+      and "asset_face"."personGroupId" = person."personGroupId"
+      and "asset_face"."ownerId" = $3
   )
 
 -- PersonRepository.getStatistics
@@ -1314,15 +1388,37 @@ where
   and "asset_face"."personGroupId" in ($6)
   and "asset_face"."deletedAt" is null
 
--- PersonRepository.getRandomFace
+-- PersonRepository.alternateFace
 select
-  "asset_face".*
+  "f"."id"
 from
-  "asset_face"
+  "asset_face" as "f"
+  inner join "asset" as "a" on "a"."id" = "f"."assetId"
+  left join "smart_search" as "s" on "s"."assetId" = "a"."id"
 where
-  "asset_face"."personGroupId" = $1
-  and "asset_face"."deletedAt" is null
-  and "asset_face"."isVisible" is true
+  f."imageWidth" > 0
+  and f."imageHeight" > 0
+  and greatest(0, f."boundingBoxX1") < least(f."imageWidth", f."boundingBoxX2")
+  and greatest(0, f."boundingBoxY1") < least(f."imageHeight", f."boundingBoxY2")
+  and "f"."personGroupId" = $1
+  and "a"."ownerId" = $2
+  and "f"."deletedAt" is null
+  and "f"."isVisible" = $3
+  and "a"."visibility" = $4
+  and "a"."deletedAt" is null
+  and "a"."isOffline" = $5
+  and exists (
+    select
+      "assetId"
+    from
+      "asset_file"
+    where
+      "assetId" = "a"."id"
+      and "type" = $6
+  )
+order by
+  (f."boundingBoxX2" - f."boundingBoxX1")::bigint * (f."boundingBoxY2" - f."boundingBoxY1") desc,
+  "f"."id"
 
 -- PersonRepository.getLatestFaceDate
 select

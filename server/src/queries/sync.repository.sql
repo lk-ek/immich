@@ -398,6 +398,14 @@ from
 where
   "asset_audit"."id" < $1
   and "asset_audit"."id" > $2
+  and not exists (
+    select
+      "asset"."id"
+    from
+      "asset"
+    where
+      "asset"."id" = "asset_audit"."assetId"
+  )
   and "ownerId" = $3
 order by
   "asset_audit"."id" asc
@@ -416,7 +424,6 @@ select
   "asset"."type",
   "asset"."deletedAt",
   "asset"."isFavorite",
-  "asset"."visibility",
   "asset"."duration",
   "asset"."livePhotoVideoId",
   "asset"."stackId",
@@ -424,6 +431,17 @@ select
   "asset"."width",
   "asset"."height",
   "asset"."isEdited",
+  case
+    when exists (
+      select
+      from
+        immich_private_saved s
+      where
+        s.asset = asset.id
+        and s.previous = 'hidden'
+    ) then 'hidden'
+    else asset.visibility
+  end as "visibility",
   "asset"."updateId"
 from
   "asset" as "asset"
@@ -593,13 +611,17 @@ from
 where
   "asset_face"."updateId" < $1
   and "asset_face"."updateId" > $2
+  and (
+    "asset"."ownerId" = $3
+    or "asset"."visibility" != $4
+  )
   and "owner"."clusterGroupId" = (
     select
       "user"."clusterGroupId"
     from
       "user"
     where
-      "user"."id" = $3
+      "user"."id" = $5
   )
 order by
   "asset_face"."updateId" asc
@@ -880,7 +902,8 @@ where
   "asset"."updateId" < $1
   and "asset"."updateId" <= $2
   and "asset"."updateId" > $3
-  and "ownerId" = $4
+  and "asset"."visibility" != $4
+  and "ownerId" = $5
 order by
   "asset"."updateId" asc
 
@@ -932,13 +955,14 @@ from
 where
   "asset"."updateId" < $1
   and "asset"."updateId" > $2
+  and "asset"."visibility" != $3
   and "ownerId" in (
     select
       "sharedById"
     from
       "partner"
     where
-      "sharedWithId" = $3
+      "sharedWithId" = $4
   )
 order by
   "asset"."updateId" asc
@@ -978,7 +1002,8 @@ where
   "asset_exif"."updateId" < $1
   and "asset_exif"."updateId" <= $2
   and "asset_exif"."updateId" > $3
-  and "asset"."ownerId" = $4
+  and "asset"."visibility" != $4
+  and "asset"."ownerId" = $5
 order by
   "asset_exif"."updateId" asc
 
@@ -1021,13 +1046,14 @@ where
     from
       "asset"
     where
-      "ownerId" in (
+      "visibility" != $3
+      and "ownerId" in (
         select
           "sharedById"
         from
           "partner"
         where
-          "sharedWithId" = $3
+          "sharedWithId" = $4
       )
   )
 order by
@@ -1067,7 +1093,16 @@ where
   "stack"."updateId" < $1
   and "stack"."updateId" <= $2
   and "stack"."updateId" > $3
-  and "ownerId" = $4
+  and not exists (
+    select
+      "asset"."id"
+    from
+      "asset"
+    where
+      "asset"."stackId" = "stack"."id"
+      and "asset"."visibility" = $4
+  )
+  and "ownerId" = $5
 order by
   "stack"."updateId" asc
 
@@ -1084,13 +1119,22 @@ from
 where
   "stack"."updateId" < $1
   and "stack"."updateId" > $2
+  and not exists (
+    select
+      "asset"."id"
+    from
+      "asset"
+    where
+      "asset"."stackId" = "stack"."id"
+      and "asset"."visibility" = $3
+  )
   and "ownerId" in (
     select
       "sharedById"
     from
       "partner"
     where
-      "sharedWithId" = $3
+      "sharedWithId" = $4
   )
 order by
   "stack"."updateId" asc
@@ -1120,7 +1164,17 @@ select
   "isFavorite",
   "color",
   "updateId",
-  "faceAssetId"
+  case
+    when exists (
+      select
+      from
+        asset_face f
+      where
+        f.id = person."faceAssetId"
+        and f."assetVisibility" = 'locked'
+    ) then null
+    else person."faceAssetId"
+  end as "faceAssetId"
 from
   "person" as "person"
 where

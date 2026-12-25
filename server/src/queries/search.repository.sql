@@ -34,7 +34,18 @@ from
   "asset"
   inner join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  "asset"."fileCreatedAt" >= $1
+  (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
+  and "asset"."fileCreatedAt" >= $1
   and "asset_exif"."lensModel" = $2
   and "asset"."ownerId" = any ($3::uuid[])
   and "asset"."isFavorite" = $4
@@ -54,7 +65,18 @@ from
   "asset"
   inner join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  "asset"."fileCreatedAt" >= $1
+  (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
+  and "asset"."fileCreatedAt" >= $1
   and "asset_exif"."lensModel" = $2
   and "asset"."ownerId" = any ($3::uuid[])
   and "asset"."isFavorite" = $4
@@ -94,7 +116,18 @@ from
   "asset"
   inner join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  "asset"."fileCreatedAt" >= $1
+  (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
+  and "asset"."fileCreatedAt" >= $1
   and "asset_exif"."lensModel" = $2
   and "asset"."ownerId" = any ($3::uuid[])
   and "asset"."isFavorite" = $4
@@ -177,7 +210,18 @@ from
   "asset"
   inner join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  "asset"."fileCreatedAt" >= $1
+  (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
+  and "asset"."fileCreatedAt" >= $1
   and "asset_exif"."lensModel" = $2
   and "asset"."ownerId" = any ($3::uuid[])
   and "asset"."isFavorite" = $4
@@ -227,7 +271,18 @@ from
   inner join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
   inner join "smart_search" on "asset"."id" = "smart_search"."assetId"
 where
-  "asset"."fileCreatedAt" >= $1
+  (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
+  and "asset"."fileCreatedAt" >= $1
   and "asset_exif"."lensModel" = $2
   and "asset"."ownerId" = any ($3::uuid[])
   and "asset"."isFavorite" = $4
@@ -491,7 +546,18 @@ select
 from
   "asset"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -537,6 +603,17 @@ from
   left join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
   (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
+  and (
     "asset"."visibility" != $1
     or "asset"."ownerId" = $2
   )
@@ -544,7 +621,7 @@ where
     exists (
       select
       from
-        "album_asset"
+        immich_private_search_album as "album_asset"
       where
         "album_asset"."assetId" = "asset"."id"
         and "album_asset"."albumId" = any ($3::uuid[])
@@ -594,7 +671,18 @@ from
   "asset"
   left join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -640,7 +728,18 @@ from
   "asset"
   left join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -686,7 +785,18 @@ from
   "asset"
   left join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -732,7 +842,18 @@ from
   "asset"
   left join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -777,7 +898,18 @@ select
 from
   "asset"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -822,7 +954,18 @@ select
 from
   "asset"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -875,13 +1018,24 @@ from
   "asset"
 where
   (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
+  and (
     "asset"."visibility" != $1
     or "asset"."ownerId" = $2
   )
   and exists (
     select
     from
-      "album_asset"
+      immich_private_search_album as "album_asset"
     where
       "album_asset"."assetId" = "asset"."id"
       and "album_asset"."albumId" = any ($3::uuid[])
@@ -925,7 +1079,18 @@ select
 from
   "asset"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -985,13 +1150,24 @@ from
   "asset"
 where
   (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
+  and (
     "asset"."visibility" != $1
     or "asset"."ownerId" = $2
   )
   and exists (
     select
     from
-      "album_asset"
+      immich_private_search_album as "album_asset"
     where
       "album_asset"."assetId" = "asset"."id"
       and "album_asset"."albumId" = any ($3::uuid[])
@@ -1035,7 +1211,18 @@ select
 from
   "asset"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -1088,7 +1275,18 @@ select
 from
   "asset"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -1146,17 +1344,40 @@ select
 from
   "asset"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
   )
-  and not exists (
-    select
-    from
-      "album_asset"
-    where
-      "album_asset"."assetId" = "asset"."id"
+  and not (
+    exists (
+      select
+      from
+        immich_private_search_album ma
+      where
+        ma."assetId" = asset.id
+    )
+    or (
+      asset.visibility = 'locked'
+      and exists (
+        select
+        from
+          immich_private_collection mc
+        where
+          mc.asset = asset.id
+      )
+    )
   )
 order by
   "asset"."fileCreatedAt" desc,
@@ -1197,7 +1418,18 @@ select
 from
   "asset"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -1250,7 +1482,18 @@ from
   "asset"
   left join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -1298,7 +1541,18 @@ select
 from
   "asset"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -1343,7 +1597,18 @@ select
 from
   "asset"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -1393,7 +1658,18 @@ from
   "asset"
   left join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -1478,7 +1754,18 @@ from
   "asset"
   left join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -1522,7 +1809,18 @@ select
 from
   "asset"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -1580,6 +1878,17 @@ from
   "asset"
 where
   (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
+  and (
     "asset"."visibility" != $1
     or "asset"."ownerId" = $2
   )
@@ -1594,7 +1903,7 @@ where
       or exists (
         select
         from
-          "album_asset"
+          immich_private_search_album as "album_asset"
         where
           "album_asset"."assetId" = "asset"."id"
           and "album_asset"."albumId" = any ($7::uuid[])
@@ -1640,7 +1949,18 @@ select
 from
   "asset"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -1688,7 +2008,18 @@ from
   "asset"
   left join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -1738,7 +2069,18 @@ from
   "asset"
   left join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -1786,7 +2128,18 @@ select
 from
   "asset"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -1829,7 +2182,18 @@ select
 from
   "asset"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -1878,7 +2242,18 @@ from
   "asset"
   inner join "smart_search" on "asset"."id" = "smart_search"."assetId"
 where
-  "asset"."ownerId" = any ($2::uuid[])
+  (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
+  and "asset"."ownerId" = any ($2::uuid[])
   and (
     "asset"."visibility" != $3
     or "asset"."ownerId" = $4
@@ -1927,7 +2302,18 @@ from
   "asset"
   inner join "smart_search" on "asset"."id" = "smart_search"."assetId"
 where
-  "asset"."ownerId" = any ($2::uuid[])
+  (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
+  and "asset"."ownerId" = any ($2::uuid[])
   and (
     "asset"."visibility" != $3
     or "asset"."ownerId" = $4
@@ -1980,7 +2366,18 @@ from
   "asset"
   inner join "smart_search" on "asset"."id" = "smart_search"."assetId"
 where
-  "asset"."ownerId" = any ($2::uuid[])
+  (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
+  and "asset"."ownerId" = any ($2::uuid[])
   and (
     "asset"."visibility" != $3
     or "asset"."ownerId" = $4
@@ -1998,7 +2395,18 @@ select
 from
   "asset"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -2011,7 +2419,18 @@ from
   "asset"
   left join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -2028,18 +2447,41 @@ select
 from
   "asset"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
   )
   and (
     "asset"."isFavorite" = $4
-    or not exists (
-      select
-      from
-        "album_asset"
-      where
-        "album_asset"."assetId" = "asset"."id"
+    or not (
+      exists (
+        select
+        from
+          immich_private_search_album ma
+        where
+          ma."assetId" = asset.id
+      )
+      or (
+        asset.visibility = 'locked'
+        and exists (
+          select
+          from
+            immich_private_collection mc
+          where
+            mc.asset = asset.id
+        )
+      )
     )
   )

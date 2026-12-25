@@ -120,7 +120,7 @@ select
   ) as "albumUsers"
 from
   "album"
-  inner join "album_asset" on "album_asset"."albumId" = "album"."id"
+  inner join album_asset as "album_asset" on "album_asset"."albumId" = "album"."id"
 where
   exists (
     select
@@ -167,7 +167,7 @@ select
   count("asset"."id")::int as "assetCount"
 from
   "asset"
-  inner join "album_asset" on "album_asset"."assetId" = "asset"."id"
+  inner join album_asset as "album_asset" on "album_asset"."assetId" = "asset"."id"
 where
   "asset"."visibility" in ('archive', 'timeline')
   and "album_asset"."albumId" in ($1)

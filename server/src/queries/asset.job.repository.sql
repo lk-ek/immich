@@ -121,7 +121,18 @@ from
   "asset"
   inner join "asset_job_status" on "asset_job_status"."assetId" = "asset"."id"
 where
-  "asset"."deletedAt" is null
+  (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
+  and "asset"."deletedAt" is null
   and "asset"."visibility" != 'hidden'
   and (
     not exists (
@@ -238,7 +249,20 @@ where
 -- AssetJobRepository.getForGenerateThumbnailJob
 select
   "asset"."id",
-  "asset"."visibility",
+  case
+    when (
+      asset.visibility != 'locked'
+      or not exists (
+        select
+        from
+          immich_private_saved ips
+        where
+          ips.asset = asset.id
+          and ips.previous = 'hidden'
+      )
+    ) then asset.visibility
+    else 'hidden'
+  end as "visibility",
   "asset"."originalFileName",
   "asset"."originalPath",
   "asset"."ownerId",
@@ -481,7 +505,18 @@ from
   "asset"
   inner join "asset_job_status" as "job_status" on "assetId" = "asset"."id"
 where
-  "asset"."visibility" != $1
+  (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
+  and "asset"."visibility" != $1
   and "asset"."deletedAt" is null
   and exists (
     select
@@ -502,7 +537,20 @@ where
 -- AssetJobRepository.getForClipEncoding
 select
   "asset"."id",
-  "asset"."visibility",
+  case
+    when (
+      asset.visibility != 'locked'
+      or not exists (
+        select
+        from
+          immich_private_saved ips
+        where
+          ips.asset = asset.id
+          and ips.previous = 'hidden'
+      )
+    ) then asset.visibility
+    else 'hidden'
+  end as "visibility",
   (
     select
       coalesce(json_agg(agg), '[]')
@@ -528,7 +576,20 @@ where
 -- AssetJobRepository.getForDetectFacesJob
 select
   "asset"."id",
-  "asset"."visibility",
+  case
+    when (
+      asset.visibility != 'locked'
+      or not exists (
+        select
+        from
+          immich_private_saved ips
+        where
+          ips.asset = asset.id
+          and ips.previous = 'hidden'
+      )
+    ) then asset.visibility
+    else 'hidden'
+  end as "visibility",
   (
     select
       to_json(obj)
@@ -627,7 +688,20 @@ where
 -- AssetJobRepository.getForOcr
 select
   "asset"."ownerId",
-  "asset"."visibility",
+  case
+    when (
+      asset.visibility != 'locked'
+      or not exists (
+        select
+        from
+          immich_private_saved ips
+        where
+          ips.asset = asset.id
+          and ips.previous = 'hidden'
+      )
+    ) then asset.visibility
+    else 'hidden'
+  end as "visibility",
   (
     select
       "asset_file"."path"
@@ -880,6 +954,17 @@ from
 where
   "asset"."deletedAt" is null
   and "asset"."id" = $2
+  and (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
   and "asset"."visibility" != $3
 
 -- AssetJobRepository.streamForStorageTemplateJob
@@ -921,6 +1006,17 @@ from
   inner join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
   "asset"."deletedAt" is null
+  and (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
   and "asset"."visibility" != $2
 
 -- AssetJobRepository.streamForDeletedJob
@@ -954,7 +1050,18 @@ from
   "asset"
   inner join "asset_job_status" as "job_status" on "assetId" = "asset"."id"
 where
-  "asset"."visibility" != $1
+  (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
+  and "asset"."visibility" != $1
   and "asset"."deletedAt" is null
   and exists (
     select
@@ -974,7 +1081,18 @@ from
   "asset"
   inner join "asset_job_status" on "asset_job_status"."assetId" = "asset"."id"
 where
-  "asset_job_status"."ocrAt" is null
+  (
+    asset.visibility != 'locked'
+    or not exists (
+      select
+      from
+        immich_private_saved ips
+      where
+        ips.asset = asset.id
+        and ips.previous = 'hidden'
+    )
+  )
+  and "asset_job_status"."ocrAt" is null
   and "asset"."deletedAt" is null
   and "asset"."visibility" != $1
 

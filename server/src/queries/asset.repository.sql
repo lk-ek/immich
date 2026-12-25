@@ -136,20 +136,31 @@ with
         where
           (asset."localDateTime" at time zone 'UTC')::date = today.date
           and "asset"."ownerId" = any ($4::uuid[])
-          and "asset"."visibility" = $5
+          and asset.visibility in ('timeline', 'locked')
+          and (
+            asset.visibility != 'locked'
+            or not exists (
+              select
+              from
+                immich_private_saved ips
+              where
+                ips.asset = asset.id
+                and ips.previous = 'hidden'
+            )
+          )
           and exists (
             select
             from
               "asset_file"
             where
               "assetId" = "asset"."id"
-              and "asset_file"."type" = $6
+              and "asset_file"."type" = $5
           )
           and "asset"."deletedAt" is null
         order by
           (asset."localDateTime" at time zone 'UTC')::date desc
         limit
-          $7
+          $6
       ) as "a" on true
   )
 select
@@ -348,8 +359,9 @@ from
   "asset"
 where
   "ownerId" = $1::uuid
-  and "createdAt" >= $2
-  and "createdAt" < $3
+  and "asset"."visibility" != $2
+  and "createdAt" >= $3
+  and "createdAt" < $4
   and "deletedAt" is null
 group by
   date_trunc('DAY', "asset"."createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
@@ -483,12 +495,17 @@ with
       "city"
     from
       "asset_exif"
+      inner join "asset" as "candidate" on "candidate"."id" = "asset_exif"."assetId"
     where
-      "city" is not null
+      "candidate"."ownerId" = $1::uuid
+      and "candidate"."visibility" = $2
+      and "candidate"."type" = $3
+      and "candidate"."deletedAt" is null
+      and "city" is not null
     group by
       "city"
     having
-      count("assetId") >= $1
+      count("assetId") >= $4
   )
 select distinct
   on ("asset_exif"."city") "assetId" as "data",
@@ -498,12 +515,12 @@ from
   inner join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
   inner join "cities" on "asset_exif"."city" = "cities"."city"
 where
-  "ownerId" = $2::uuid
-  and "visibility" = $3
-  and "type" = $4
+  "ownerId" = $5::uuid
+  and "visibility" = $6
+  and "type" = $7
   and "deletedAt" is null
 limit
-  $5
+  $8
 
 -- AssetRepository.getRecentlyCreatedAssetIds
 select

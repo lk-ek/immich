@@ -1149,6 +1149,27 @@ describe(AlbumService.name, () => {
   });
 
   describe('addAssetsToAlbums', () => {
+    it('adds permitted assets from an API-key request that also contains a missing asset', async () => {
+      const owner = UserFactory.create();
+      const auth = AuthFactory.from(owner).apiKey().build();
+      const album = AlbumFactory.from().owner(owner).build();
+      const [visible, missing] = [newUuid(), newUuid()];
+      mocks.access.album.checkOwnerAccess.mockResolvedValue(new Set([album.id]));
+      mocks.access.asset.checkOwnerAccess.mockResolvedValue(new Set([visible]));
+      mocks.access.asset.checkAlbumAccess.mockResolvedValue(new Set());
+      mocks.access.asset.checkPartnerAccess.mockResolvedValue(new Set());
+      mocks.album.getById.mockResolvedValue(getForAlbum(album));
+      mocks.album.getAssetIds.mockResolvedValue(new Set());
+      mocks.album.savedMemberships.mockResolvedValue(new Set());
+
+      await expect(sut.addAssetsToAlbums(auth, { albumIds: [album.id], assetIds: [visible, missing] })).resolves.toEqual({
+        success: true,
+        error: undefined,
+      });
+
+      expect(mocks.album.addAssetIdsToAlbums).toHaveBeenCalledWith([{ albumId: album.id, assetId: visible }]);
+    });
+
     it('should allow the owner to add assets', async () => {
       const album1 = AlbumFactory.create();
       const { user: owner } = album1.albumUsers.find(({ role }) => role === AlbumUserRole.Owner)!;

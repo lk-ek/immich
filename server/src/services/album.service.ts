@@ -266,9 +266,6 @@ export class AlbumService extends BaseService {
       denied.length > 0 &&
       allowedAlbumIds.size === new Set(dto.albumIds).size &&
       (await this.albumRepository.savedMemberships(auth.user.id, [...allowedAlbumIds], denied)).size === denied.length;
-    if (auth.apiKey && denied.length > 0 && !replay) {
-      return { success: false, error: BulkIdErrorReason.NO_PERMISSION };
-    }
     if (replay && allowedAssetIds.size === 0) {
       return { success: true };
     }

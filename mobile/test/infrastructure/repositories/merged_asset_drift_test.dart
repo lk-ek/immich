@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:immich_mobile/data/db/main/database.dart';
 import 'package:immich_mobile/domain/models/timeline.model.dart';
 
 import '../../medium/repository_context.dart';
@@ -54,6 +55,27 @@ void main() {
         .get();
     expect(buckets.map((b) => b.bucketDate), ['2026-04-26']);
     expect(buckets.single.assetCount, 2);
+  });
+
+  test('visible assets remain in the timeline while their stack is missing', () async {
+    final date = DateTime.utc(2026, 4, 26, 12);
+    await ctx.newRemoteAsset(id: 'primary', ownerId: userId, stackId: 'stack', createdAt: date, localDateTime: date);
+    await ctx.newRemoteAsset(id: 'other', ownerId: userId, stackId: 'stack', createdAt: date, localDateTime: date);
+
+    final query = ctx.db.mergedAssetDrift.mergedAsset(userIds: [userId], limit: (_) => Limit(10, 0));
+    final unstacked = await query.get();
+    expect(unstacked.map((asset) => asset.remoteId), unorderedEquals(['primary', 'other']));
+    expect(unstacked.map((asset) => asset.stackId), everyElement(isNull));
+    expect(await headerForEachAsset(GroupAssetsBy.day), hasLength(2));
+
+    await ctx.db.into(ctx.db.stackEntity).insert(
+      StackEntityCompanion.insert(id: 'stack', ownerId: userId, primaryAssetId: 'primary'),
+    );
+
+    final stacked = (await query.get()).single;
+    expect(stacked.remoteId, 'primary');
+    expect(stacked.stackId, 'stack');
+    expect(await headerForEachAsset(GroupAssetsBy.day), [('primary', '2026-04-26')]);
   });
 
   test('same-day assets order by createdAt like the web timeline', () async {
